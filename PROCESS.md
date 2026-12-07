@@ -363,11 +363,82 @@ I ran the flow with curl against packet `NV0000018` (2.5 ct):
 - **Files:** `client/src/pages/DashboardPage.jsx` (new, now the home page), `client/src/pages/AuditPage.jsx` (new). The lots page moved to `/lots`.
 - **Commands:** `npx vite build` succeeded. `/` and `/audit` load in the browser with no console errors.
 
+## Step 38 – Phase 6 design: login and roles
+
+- **Who logs in:** the owner and managers, with a username and password. Karigars still confirm with their PIN at the station, so they have no login.
+- **Roles:**
+  - **Owner:** everything.
+  - **Manager:** packet scans, issue and return, jangad slips, and the stage and packet lists. Managers cannot see purchase rates, dashboard values, audit, payroll, rates, advances, deductions, team or logins, label printing, or stage limits.
+- **Not built yet:** managers only see their own assigned workers and packets (the spec asks for this). Right now a manager can see every packet.
+- **Sessions:** a random token in an HttpOnly cookie. Only a hash of the token is stored in the database. Sessions last 12 hours and end on log out.
+- **Brute-force protection:** five wrong passwords for one username locks it for 15 minutes.
+- **Audit actor:** the audit log now records the logged-in username. Before this, every row said `system`.
+
+## Step 39 – Migration 006
+
+- **File:** `server/migrations/006_auth.sql`
+- **Tables:** `users` (username, password hash, role, active) and `sessions` (token hash, user, expiry).
+- **Command:** `node src/migrate.js` → `applied 006_auth.sql`.
+
+## Step 40 – Auth code
+
+- **Files:**
+  - `server/src/auth.js` – session create, read, and delete; the cookie helpers; `authenticate` (finds the user for each request); `policy` (the owner-only list).
+  - `server/src/routes/auth.js` – `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`.
+  - `server/src/routes/users.js` – `GET` and `POST /api/users` (owner only).
+  - `server/src/create-user.js` – makes the first owner from the command line.
+- **Reused:** the scrypt password hashing from `pin.js`, so passwords are hashed the same way as PINs.
+- **Request context:** `AsyncLocalStorage` holds the logged-in user during each request, so the audit code can read it without passing it through every function.
+- **Policy:** `index.js` puts `authenticate` and `policy` in front of every `/api` route, except `/api/health` and `/api/auth/*`. The owner-only list in `auth.js` is the one place to change who can do what.
+
+## Step 41 – Creating the first owner
+
+- **Command (PowerShell):**
+
+  ```powershell
+  cd "C:\Users\neelm\OneDrive\Desktop\Projectssss\NVDiamond\server"
+  $env:NVD_PASSWORD = "your-password-here"
+  node src/create-user.js owner your-username
+  Remove-Item Env:NVD_PASSWORD
+  ```
+
+- **Why an environment variable:** the password does not go into the command history or onto the screen.
+- **Result in testing:** created `admin` as owner.
+
+## Step 42 – API test run
+
+| # | Check | Expected | Result |
+|---|---|---|---|
+| 1 | Request with no login | 401 | 401 |
+| 2 | Wrong password | 401 | 401 |
+| 3 | Owner login, then `/me` | 200 with role owner | 200, owner |
+| 4 | Owner creates a manager | 201 | 201 |
+| 5 | Manager opens dashboard | 403 | 403 |
+| 6 | Manager opens payroll | 403 | 403 |
+| 7 | Manager opens lots | 403 | 403 |
+| 8 | Manager lists packets | 200 | 200 |
+| 9 | Manager issues a jangad with the karigar's PIN | 201 | 201 |
+| 10 | Manager creates a karigar | 403 | 403 |
+| 11 | Audit rows show who acted | username | `jangad.issue` by `ravi`, `auth.login` by `ravi`, `user.create` by `admin` |
+| 12 | After logout, `/me` | 401 | 401 |
+
+## Step 43 – Frontend: login and roles
+
+- **Files:**
+  - `client/src/pages/LoginPage.jsx` (new)
+  - `client/src/App.jsx` – checks the session on load, shows the login page when there is none, shows only the links each role may use, and sends managers away from owner pages. A 401 from any request returns the user to the login page.
+  - `client/src/pages/TeamPage.jsx` – a section to create manager or owner logins
+  - `client/src/api.js` – login, logout, `me`, users, and the 401 event
+- **Browser check:** the owner signed in and saw the full dashboard. The manager signed in and landed on the movements page.
+- **Build:** `npx vite build` succeeded.
+
 ## What is not built yet
 
-- Login and roles (Owner, Manager, Worker). Right now anyone with the URL can use the app, and the audit log cannot say who did what.
+- Managers seeing only their own workers and packets.
+- A change-password screen. Passwords are set at creation; changing one needs a database update for now.
 - Jobwork bills for external units.
-- Carry-forward of a negative payroll balance.
+- Carry-forward of negative payroll balances.
 - Packet splitting and merging (the parent-child lineage tree).
 - Voiding and reprinting a label.
-- Jangad slip and payroll print layouts, checked on a real A4 printer.
+- Printing checks on real A4 paper.
+- HTTPS and a secure cookie flag, needed before the app is hosted on the internet.

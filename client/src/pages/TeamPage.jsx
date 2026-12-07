@@ -1,6 +1,51 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 
+// Create a login for a manager (or another owner). Passwords are at least 8 characters.
+function UsersSection() {
+  const [users, setUsers] = useState([]);
+  const [form, setForm] = useState({ username: '', password: '', role: 'manager' });
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+
+  const load = () => api.listUsers().then(setUsers).catch((e) => setErr(e.message));
+  useEffect(() => { load(); }, []);
+
+  async function add(e) {
+    e.preventDefault();
+    setErr(''); setMsg('');
+    try {
+      await api.createUser(form);
+      setMsg(`Login "${form.username}" created as ${form.role}.`);
+      setForm({ username: '', password: '', role: 'manager' });
+      load();
+    } catch (ex) {
+      setErr(ex.message);
+    }
+  }
+
+  return (
+    <>
+      <ul>
+        {users.map((u) => <li key={u.id}>{u.username} – {u.role}</li>)}
+      </ul>
+      <form onSubmit={add} className="form">
+        <label>Username<input required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></label>
+        <label>Temporary password (8+ characters)<input required type="password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
+        <label>Role
+          <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+            <option value="manager">Manager</option>
+            <option value="owner">Owner</option>
+          </select>
+        </label>
+        <button type="submit">Create login</button>
+      </form>
+      {msg && <p className="ok">{msg}</p>}
+      {err && <p className="error">{err}</p>}
+    </>
+  );
+}
+
 // Owner screen: add karigars, and set the loss limit and expected days for each stage.
 export default function TeamPage() {
   const [workers, setWorkers] = useState([]);
@@ -75,6 +120,11 @@ export default function TeamPage() {
             ))}
           </tbody>
         </table>
+      </section>
+
+      <section className="card">
+        <h2>Logins (owner and managers)</h2>
+        <UsersSection />
       </section>
 
       <section className="card wide">

@@ -8,13 +8,21 @@ import jangadsRouter from './routes/jangads.js';
 import wagesRouter from './routes/wages.js';
 import dashboardRouter from './routes/dashboard.js';
 import auditRouter from './routes/audit.js';
+import authRouter from './routes/auth.js';
+import usersRouter from './routes/users.js';
+import { authenticate, policy } from './auth.js';
 import { RuleError } from './movements.js';
 
 const app = express();
-app.use(cors({ origin: 'http://localhost:5173' }));
+app.use(cors({ origin: 'http://localhost:5173', credentials: true }));
 app.use(express.json());
 
+// Public: health check and login.
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
+app.use('/api/auth', authRouter);
+
+// Everything below needs a login. The policy decides what managers may not do.
+app.use('/api', authenticate, policy);
 app.use('/api/lots', lotsRouter);
 app.use('/api/packets', packetsRouter);
 app.use('/api/stages', stagesRouter);
@@ -23,6 +31,7 @@ app.use('/api/jangads', jangadsRouter);
 app.use('/api/wages', wagesRouter);
 app.use('/api/dashboard', dashboardRouter);
 app.use('/api/audit', auditRouter);
+app.use('/api/users', usersRouter);
 
 // Business-rule failures (wrong state, wrong PIN, loss alert) return their own status and message.
 // Anything else is a server error.

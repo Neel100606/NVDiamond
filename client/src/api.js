@@ -6,8 +6,13 @@ async function request(path, options = {}) {
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    // Session expired or never started: tell the app to show the login page.
+    if (res.status === 401 && !path.startsWith('/auth/')) {
+      window.dispatchEvent(new Event('nvd-auth-lost'));
+    }
     const err = new Error(body.error || `request failed (${res.status})`);
     err.body = body;
+    err.status = res.status;
     throw err;
   }
   return body;
@@ -40,6 +45,12 @@ export const api = {
   payslip: (workerId, month) => request(`/wages/payroll/${workerId}?month=${encodeURIComponent(month)}`),
   addAdvance: (body) => request('/wages/advances', { method: 'POST', body: JSON.stringify(body) }),
   addDeduction: (body) => request('/wages/deductions', { method: 'POST', body: JSON.stringify(body) }),
+  me: () => request('/auth/me'),
+  login: (username, password) =>
+    request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
+  logout: () => request('/auth/logout', { method: 'POST' }),
+  listUsers: () => request('/users'),
+  createUser: (body) => request('/users', { method: 'POST', body: JSON.stringify(body) }),
   dashboard: () => request('/dashboard'),
   polish: (code) => request(`/dashboard/polish/${encodeURIComponent(code)}`, { method: 'POST' }),
   audit: ({ action } = {}) => request(`/audit?limit=300${action ? `&action=${encodeURIComponent(action)}` : ''}`),
