@@ -4,6 +4,7 @@
 // so either every packet moves or none does.
 import { withTransaction } from './db.js';
 import { verifyPin } from './pin.js';
+import { recordEarning } from './wages.js';
 
 export class RuleError extends Error {
   constructor(status, message, extra = {}) {
@@ -181,6 +182,7 @@ export function returnBatch({ items, overrideReason }) {
       totalPieces: totals.pieces,
     });
 
+    const missingRates = [];
     for (const p of prepared) {
       const alert = p.problems.length > 0;
       await client.query(
@@ -189,11 +191,12 @@ export function returnBatch({ items, overrideReason }) {
          WHERE id = $3`,
         [p.carats, p.pieces, p.packet.id],
       );
-      await client.query(
+      const { rows: ev } = await client.query(
         `INSERT INTO packet_events
            (packet_id, event_type, stage_id, worker_id, carats_before, pieces_before,
             carats_after, pieces_after, loss_pct, alert, alert_reason, override_reason, jangad_id)
-         VALUES ($1, 'return', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+         VALUES ($1, 'return', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         RETURNING id`,
         [
           p.packet.id,
           p.stage.id,
@@ -209,7 +212,18 @@ export function returnBatch({ items, overrideReason }) {
           jangad.id,
         ],
       );
+
+      // Wages: what this karigar earns for the stage, at the rate in force now.
+      const earning = await recordEarning(client, {
+        eventId: ev[0].id,
+        workerId: p.issue.worker_id,
+        stageId: p.stage.id,
+        carats: p.carats,
+        pieces: Number(p.pieces),
+        code: p.packet.code,
+      });
+      if (earning.missingRate) missingRates.push(`${p.packet.code} (${p.stage.name})`);
     }
-    return { jangad, count: prepared.length, alerts };
+    return { jangad, count: prepared.length, alerts, missing_rates: missingRates };
   });
 }

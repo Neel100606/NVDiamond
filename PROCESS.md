@@ -259,11 +259,70 @@ I ran the flow with curl against packet `NV0000018` (2.5 ct):
 - **Printing:** `styles.css` has a print rule that hides the menu and forms and prints only the slip on A4, with signature lines at the bottom.
 - **Commands:** `npx vite build` succeeded. `/jangads` loads in the browser with no console errors.
 
+## Step 26 – Phase 4 design: karigar wages
+
+- **Pay basis:** each stage has a rate per carat or per piece. Rates can have carat-size bands (for example, 0 to 1 ct at one rate, 1 ct and above at another).
+- **When pay is recorded:** when a packet is returned. The earning is written at that moment with the rate in force, so a later rate change does not change past pay.
+- **Quantity:** carats use the weight returned (the processing weight). Pieces use the piece count returned.
+- **Payroll month:** Indian time (Asia/Kolkata), so a return at 1 a.m. IST is not counted in the previous month.
+- **No rate:** the return still goes through, and the packet and stage are listed in `missing_rates` in the response. No earning is recorded for it.
+- **Net pay:** earnings minus advances minus deductions, for one calendar month.
+
+## Step 27 – Migration 004
+
+- **File:** `server/migrations/004_wages.sql`
+- **Tables:**
+  - `wage_rates` – stage, basis, carat band, rate, effective date
+  - `earnings` – one row per return, unique on the packet event, so no return is paid twice
+  - `advances` and `deductions` – per karigar, with the month they belong to
+- **Command:** `node src/migrate.js` → `applied 004_wages.sql`.
+
+## Step 28 – Wage rules and earning hook
+
+- **Files:** `server/src/wages.js` (new), `server/src/movements.js` (edited)
+- **Rate lookup:** the latest rate with an effective date on or before today, where the weight falls in the band (min ≤ carats < max).
+- **Hook:** `returnBatch` now records an earning for each returned packet inside the same transaction. If the earning fails, the return fails too.
+
+## Step 29 – Wage API
+
+- **File:** `server/src/routes/wages.js`, mounted at `/api/wages`
+- **Endpoints:**
+  - `GET /api/wages/rates`, `POST /api/wages/rates` – rate card
+  - `POST /api/wages/advances`, `POST /api/wages/deductions` – money given to or taken from a karigar
+  - `GET /api/wages/payroll?month=YYYY-MM` – all karigars for a month, with net payable
+  - `GET /api/wages/payroll/:workerId?month=YYYY-MM` – one payslip with each line
+
+## Step 30 – API test run
+
+- **Setup:** rate Laser Sawing at Rs 200 per carat (band 0 and above); advance Rs 1,000; deduction Rs 100.
+- **Test:** issued NV0000026 and NV0000034 to Laser Sawing, then returned them at 2.4 ct and 2.0 ct.
+- **Result:**
+  - NV0000026: 2.400 ct × 200 = Rs 480.00
+  - NV0000034: 2.000 ct × 200 = Rs 400.00
+  - Earnings Rs 880, advances Rs 1,000, deductions Rs 100, net **−Rs 220**. The advance is larger than the month's earnings, so the balance shows as negative.
+- **Note:** the first return attempt was refused with a piece-count mismatch. NV0000034 had been returned with 3 pieces in Phase 3, so 4 pieces was correctly rejected. The retry used 3 pieces.
+
+## Step 31 – Frontend: payroll page
+
+- **File:** `client/src/pages/PayrollPage.jsx`
+- **What it does:**
+  - Month picker with a payroll table and totals
+  - Payslip view for one karigar, with earnings, advances, and deductions, and a print button
+  - Rate card table and a form to add a rate
+  - Form to record an advance or a deduction
+- **Commands:** `npx vite build` succeeded. `/payroll` loads in the browser with no console errors.
+
+## Not in Phase 4 (deferred)
+
+- **Jobwork bills for external units.** Billing outside units needs their own rates, GST, and invoice numbers, so it is a separate piece of work.
+- **Carry-forward of a negative balance** into the next month.
+- **Showing `missing_rates`** on the jangad page. The API returns it, but the page does not display it yet.
+
 ## What is not built yet (next phases)
 
 - Login and roles (Owner, Manager, Worker). Right now anyone with the URL can use the app.
 - Overdue alerts using `expected_days` (the field is stored, but nothing reads it yet).
-- Karigar wages (Phase 4), dashboards and audit reports (Phase 5).
+- Dashboards and audit reports (Phase 5).
 - Packet splitting and merging (lineage tree).
 - Voiding and reprinting a label.
 

@@ -18,6 +18,9 @@ button:disabled { background: #9aa6bd; cursor: not-allowed; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eceef3; }
 button.secondary { background: #e6eaf2; color: #1d2330; }
+.totals { font-size: 16px; margin-top: 16px; }
+h3 { font-size: 15px; margin: 18px 0 8px; }
+tfoot th { text-align: left; padding: 8px; border-top: 2px solid #c9ced9; }
 .alert { color: #b42318; }
 .alert input { border-color: #b42318; }
 .alert-row td { background: #fdecea; }

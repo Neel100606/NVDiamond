@@ -34,6 +34,12 @@ export const api = {
   getJangad: (no) => request(`/jangads/${encodeURIComponent(no)}`),
   issueJangad: (body) => request('/jangads/issue', { method: 'POST', body: JSON.stringify(body) }),
   returnJangad: (body) => request('/jangads/return', { method: 'POST', body: JSON.stringify(body) }),
+  listRates: () => request('/wages/rates'),
+  createRate: (body) => request('/wages/rates', { method: 'POST', body: JSON.stringify(body) }),
+  payroll: (month) => request(`/wages/payroll?month=${encodeURIComponent(month)}`),
+  payslip: (workerId, month) => request(`/wages/payroll/${workerId}?month=${encodeURIComponent(month)}`),
+  addAdvance: (body) => request('/wages/advances', { method: 'POST', body: JSON.stringify(body) }),
+  addDeduction: (body) => request('/wages/deductions', { method: 'POST', body: JSON.stringify(body) }),
   listWorkers: () => request('/workers'),
   createWorker: (body) => request('/workers', { method: 'POST', body: JSON.stringify(body) }),
 };
