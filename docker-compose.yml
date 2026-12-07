@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:16
+    container_name: nvdiamond-db
+    environment:
+      POSTGRES_USER: nvdiamond
+      POSTGRES_PASSWORD: nvdiamond_dev
+      POSTGRES_DB: nvdiamond
+    ports:
+      - "5432:5432"
+    volumes:
+      - nvdiamond_pgdata:/var/lib/postgresql/data
+
+volumes:
+  nvdiamond_pgdata:

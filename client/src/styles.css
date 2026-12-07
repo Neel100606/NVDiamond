@@ -1,0 +1,43 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, Segoe UI, Arial, sans-serif; background: #f4f5f7; color: #1d2330; }
+h2 { margin: 0 0 12px; font-size: 18px; }
+.topbar { display: flex; align-items: center; gap: 24px; padding: 12px 24px; background: #1d2330; color: #fff; }
+.topbar nav { display: flex; gap: 16px; }
+.topbar a { color: #cfd6e4; text-decoration: none; padding: 4px 8px; border-radius: 4px; }
+.topbar a.active { background: #34405a; color: #fff; }
+main { padding: 24px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.card.wide { grid-column: 1 / -1; }
+.card.narrow { max-width: 520px; }
+.form { display: grid; gap: 10px; }
+label { display: grid; gap: 4px; font-size: 14px; }
+input, select { padding: 8px; border: 1px solid #c9ced9; border-radius: 4px; font-size: 14px; }
+button { padding: 9px 14px; border: 0; border-radius: 4px; background: #2f6fed; color: #fff; font-size: 14px; cursor: pointer; justify-self: start; }
+button:disabled { background: #9aa6bd; cursor: not-allowed; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eceef3; }
+.ok { color: #1b7a3a; }
+.error { color: #b42318; }
+.hint { color: #5b6476; font-size: 14px; }
+.scan-input { width: 100%; font-size: 22px; padding: 14px; }
+.details { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin-top: 16px; }
+.details dt { color: #5b6476; }
+.details dd { margin: 0; font-weight: 600; }
+.toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.toolbar label { display: flex; gap: 6px; align-items: center; }
+.list { display: grid; gap: 6px; margin-bottom: 20px; }
+.row { display: grid; grid-template-columns: auto 160px 1fr 1fr; gap: 12px; align-items: center; background: #fff; padding: 8px 12px; border-radius: 4px; }
+
+/* Label sheet: a grid of small labels, printed on A4 */
+.label-sheet { display: grid; grid-template-columns: repeat(4, 50mm); gap: 4mm; }
+.label { border: 1px dashed #bbb; padding: 2mm; break-inside: avoid; }
+.label img { width: 100%; height: auto; display: block; }
+
+@media print {
+  body { background: #fff; }
+  .topbar, .no-print { display: none !important; }
+  main { padding: 0; }
+  .label { border: none; }
+  @page { size: A4; margin: 8mm; }
+}
