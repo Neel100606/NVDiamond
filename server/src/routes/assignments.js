@@ -20,7 +20,7 @@ router.post('/', async (req, res) => {
   if (!mgr[0]) return res.status(404).json({ error: 'manager not found' });
 
   const { rows } = await pool.query(
-    `UPDATE packets SET manager_id = $1, manager_accepted_at = NULL
+    `UPDATE packets SET manager_id = $1, manager_accepted_at = NULL, status = 'with_manager'
       WHERE code = ANY($2) AND holder_worker_id IS NULL AND polished_at IS NULL
       RETURNING code`,
     [mgr[0].id, clean],

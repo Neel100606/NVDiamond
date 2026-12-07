@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { whereNow } from '../where.js';
 
 const EMPTY_DETAILS = { shape: '', colour: '', clarity: '', packet_note: '' };
 // Choices for the packet details, so nobody types them differently each time.
@@ -112,7 +113,7 @@ export default function ScanPage({ user }) {
             <dt>Pieces</dt><dd>{packet.pieces}</dd>
             <dt>Carats</dt><dd>{Number(packet.carats).toFixed(3)}</dd>
             <dt>Where now</dt>
-            <dd>{packet.status === 'with_karigar' ? `With karigar ${packet.holder_name}` : packet.status === 'sent_out' ? 'Sent out' : packet.status === 'removed' ? 'Removed' : 'In office'}</dd>
+            <dd>{packet.status === 'sent_out' ? 'Sent out' : packet.status === 'removed' ? 'Removed' : whereNow(packet)}</dd>
             {packet.status === 'removed' && <><dt>Removed because</dt><dd>{packet.removed_reason}</dd></>}
           </dl>
 

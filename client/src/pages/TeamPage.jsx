@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { whereShort } from '../where.js';
 
 // Create a login for a manager (or another owner). Passwords are at least 8 characters.
 function UsersSection() {
@@ -139,7 +140,7 @@ function AssignPacketsSection() {
           <option value="">Choose a packet</option>
           {available.filter((p) => !chosen.includes(p.code)).map((p) => (
             <option key={p.code} value={p.code}>
-              {p.code} · {Number(p.carats).toFixed(3)} ct · {p.status === 'with_manager' ? `with ${p.manager_name}` : 'office'}
+              {p.code} · {Number(p.carats).toFixed(3)} ct · {whereShort(p)}
             </option>
           ))}
         </select>

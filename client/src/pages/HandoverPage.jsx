@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { whereNow, whereShort } from '../where.js';
 
 // One screen for every move of a packet. Scan packets, choose who gets them,
 // type the weight and pieces once, and press Hand over.
@@ -62,7 +63,7 @@ export default function HandoverPage({ user }) {
         nowCarats: Number(p.carats).toFixed(3),
         carats: Number(p.carats).toFixed(3),   // the new weight, pre-filled; change it if it differs
         pieces: p.pieces,
-        now: p.status === 'with_karigar' ? `Karigar ${p.holder_name}` : p.status === 'with_manager' ? `Manager ${p.manager_name}` : 'Office',
+        now: whereNow(p),
       }]);
     } catch (err) {
       setError(err.message);
@@ -121,7 +122,7 @@ export default function HandoverPage({ user }) {
             <option value="">Choose a packet</option>
             {pickable.map((p) => (
               <option key={p.code} value={p.code}>
-                {p.code} · {Number(p.carats).toFixed(3)} ct · {p.status === 'with_karigar' ? `with ${p.holder_name}` : p.status === 'with_manager' ? `with ${p.manager_name}` : 'office'}
+                {p.code} · {Number(p.carats).toFixed(3)} ct · {whereShort(p)}
               </option>
             ))}
           </select>
