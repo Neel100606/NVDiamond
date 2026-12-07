@@ -46,6 +46,95 @@ function UsersSection() {
   );
 }
 
+// Pick which manager each karigar belongs to.
+function AssignWorkersSection() {
+  const [workers, setWorkers] = useState([]);
+  const [managers, setManagers] = useState([]);
+  const [err, setErr] = useState('');
+
+  const load = () => {
+    api.listWorkers().then(setWorkers).catch((e) => setErr(e.message));
+    api.listUsers().then((u) => setManagers(u.filter((x) => x.role === 'manager' && x.active))).catch((e) => setErr(e.message));
+  };
+  useEffect(load, []);
+
+  async function change(w, value) {
+    setErr('');
+    try {
+      await api.assignWorker(w.id, value === '' ? null : Number(value));
+      load();
+    } catch (e) {
+      setErr(e.message);
+    }
+  }
+
+  return (
+    <>
+      <table>
+        <thead><tr><th>Karigar</th><th>Manager</th></tr></thead>
+        <tbody>
+          {workers.map((w) => (
+            <tr key={w.id}>
+              <td>{w.name}</td>
+              <td>
+                <select value={w.manager_id ?? ''} onChange={(e) => change(w, e.target.value)}>
+                  <option value="">Not assigned (owner only)</option>
+                  {managers.map((m) => <option key={m.id} value={m.id}>{m.username}</option>)}
+                </select>
+              </td>
+            </tr>
+          ))}
+          {workers.length === 0 && <tr><td colSpan="2">No karigars yet.</td></tr>}
+        </tbody>
+      </table>
+      {err && <p className="error">{err}</p>}
+    </>
+  );
+}
+
+// Give packets (by barcode, comma or space separated) to one manager.
+function AssignPacketsSection() {
+  const [managers, setManagers] = useState([]);
+  const [manager, setManager] = useState('');
+  const [codes, setCodes] = useState('');
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    api.listUsers().then((u) => setManagers(u.filter((x) => x.role === 'manager' && x.active))).catch((e) => setErr(e.message));
+  }, []);
+
+  async function give(e) {
+    e.preventDefault();
+    setErr(''); setMsg('');
+    const list = codes.split(/[\s,]+/).map((c) => c.trim().toUpperCase()).filter(Boolean);
+    try {
+      const r = await api.assignPackets({ codes: list, manager_id: Number(manager) });
+      setMsg(`${r.assigned.length} packet(s) given to ${r.manager}. Waiting for acceptance.`);
+      setCodes('');
+    } catch (ex) {
+      setErr(ex.message + (ex.body?.missing ? `: ${ex.body.missing.join(', ')}` : ''));
+    }
+  }
+
+  return (
+    <form onSubmit={give} className="form">
+      <label>Manager
+        <select required value={manager} onChange={(e) => setManager(e.target.value)}>
+          <option value="" disabled>Choose a manager</option>
+          {managers.map((m) => <option key={m.id} value={m.id}>{m.username}</option>)}
+        </select>
+      </label>
+      <label>Packet codes (scan or type, separated by spaces or commas)
+        <textarea required rows="3" value={codes} onChange={(e) => setCodes(e.target.value)} />
+      </label>
+      <button type="submit">Give to manager</button>
+      {msg && <p className="ok">{msg}</p>}
+      {err && <p className="error">{err}</p>}
+    </form>
+  );
+}
+
 // Owner screen: add karigars, and set the loss limit and expected days for each stage.
 export default function TeamPage() {
   const [workers, setWorkers] = useState([]);
@@ -125,6 +214,18 @@ export default function TeamPage() {
       <section className="card">
         <h2>Logins (owner and managers)</h2>
         <UsersSection />
+      </section>
+
+      <section className="card">
+        <h2>Karigars under a manager</h2>
+        <p className="hint">A manager sees and uses only the karigars assigned to them.</p>
+        <AssignWorkersSection />
+      </section>
+
+      <section className="card">
+        <h2>Give packets to a manager</h2>
+        <p className="hint">The manager must accept each packet before issuing or returning it.</p>
+        <AssignPacketsSection />
       </section>
 
       <section className="card wide">

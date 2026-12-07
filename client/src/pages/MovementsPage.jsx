@@ -4,7 +4,7 @@ import { api } from '../api.js';
 // Scan a packet, then issue it to a karigar or take it back with the weighed carats.
 // If the server refuses a step because of a rule (wrong stage, weight loss, piece count),
 // the reason is shown and an override box appears. The override reason is saved with the event.
-export default function MovementsPage() {
+export default function MovementsPage({ user }) {
   const [code, setCode] = useState('');
   const [packet, setPacket] = useState(null);
   const [history, setHistory] = useState([]);
@@ -87,6 +87,19 @@ export default function MovementsPage() {
         <form onSubmit={onScan}>
           <input ref={scanRef} className="scan-input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Scan barcode" autoComplete="off" />
         </form>
+        {packet && user?.role === 'manager' && packet.manager_name && !packet.manager_accepted_at && (
+          <div className="accept-box">
+            <p>This packet was given to you. Accept it before you issue or return it.</p>
+            <button type="button" onClick={async () => {
+              setError('');
+              try {
+                await api.acceptPacket(packet.code);
+                setMessage(`${packet.code} accepted.`);
+                await refresh(packet.code);
+              } catch (e) { setError(e.message); }
+            }}>Accept packet</button>
+          </div>
+        )}
         {packet && (
           <dl className="details">
             <dt>Code</dt><dd>{packet.code}</dd>

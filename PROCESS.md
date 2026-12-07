@@ -432,10 +432,72 @@ I ran the flow with curl against packet `NV0000018` (2.5 ct):
 - **Browser check:** the owner signed in and saw the full dashboard. The manager signed in and landed on the movements page.
 - **Build:** `npx vite build` succeeded.
 
+## Step 44 – Phase 7 design: manager scope
+
+- **Owner assigns:** packets to a manager (`POST /api/assignments`), and karigars to a manager (`PATCH /api/workers/:id`). Only packets in the office and not polished can be assigned.
+- **Manager accepts:** a packet given to them must be accepted (`POST /api/packets/by-code/:code/accept`) before they can issue or return it. This follows the spec's rule that a manager must verify and accept a packet before it enters their custody.
+- **Manager sees:** only their own packets, their own karigars, and the jangads for their karigars. A packet that is not theirs returns 404, so a manager cannot tell it exists.
+- **Manager cannot:** assign packets or karigars, change karigar assignments, or act on a packet or karigar outside their scope. The owner is never limited.
+- **Owner remains unrestricted:** the owner's existing flows are unchanged.
+
+## Step 45 – Migration 007
+
+- **File:** `server/migrations/007_manager_scope.sql`
+- **Adds:** `packets.manager_id`, `packets.manager_accepted_at`, and `workers.manager_id`, with indexes on both.
+- **Existing data:** nothing is assigned, so existing packets and karigars are owner-only until the owner assigns them.
+- **Command:** `node src/migrate.js` → `applied 007_manager_scope.sql`.
+
+## Step 46 – Scope checks
+
+- **Files:**
+  - `server/src/scope.js` (new) – `checkPackets` (403 if not assigned to this manager, 409 if not accepted) and `checkWorker` (403 if the karigar is not theirs). Both pass straight through for the owner.
+  - `server/src/routes/packets.js` (rewritten) – lists and lookups are filtered for managers, and issue and return call the checks first.
+  - `server/src/routes/jangads.js` – the list and slip are filtered, and issue and return call the checks.
+  - `server/src/routes/workers.js` – managers see only their karigars. `PATCH` lets the owner assign a karigar to a manager.
+  - `server/src/routes/assignments.js` (new) – the owner's packet assignment, with an audit entry.
+- **Policy:** `auth.js` now blocks managers from `/api/assignments` and from `PATCH /api/workers`.
+- **Design choice:** the checks run before the movement, and the movement code is unchanged. Both the single-packet and batch routes use the same checks.
+
+## Step 47 – API test run
+
+- **Setup:** Ramesh (karigar 1) was assigned to ravi. Suresh (karigar 2) was created with no manager. Packet NV0000059 was created and assigned to ravi.
+
+| # | Check | Expected | Result |
+|---|---|---|---|
+| 1 | Owner assigns a packet that is already with a karigar | 409 | 409 (NV0000034 was out with Ramesh) |
+| 2 | Manager lists packets | Only assigned packets | Only NV0000059 |
+| 3 | Manager issues before accepting | 409 | 409 "accept it first" |
+| 4 | Manager accepts | 200 | 200 |
+| 5 | Manager accepts again | 409 | 409 |
+| 6 | Manager issues to Suresh (not theirs) | 403 | 403 "karigar is not assigned to you" |
+| 7 | Manager issues to Ramesh (theirs) | 201 | 201 |
+| 8 | Manager looks up a packet not theirs | 404 | 404 |
+| 9 | Manager issues a packet not theirs in a jangad | 403 | 403 |
+| 10 | Manager lists karigars | Only Ramesh | Only Ramesh |
+| 11 | Manager lists jangads | Only their karigars' slips | Only Ramesh's slips |
+| 12 | Manager reassigns a karigar | 403 | 403 |
+| 13 | Manager assigns a packet | 403 | 403 |
+| 14 | Owner lists packets | All | 4 at that point |
+| 15 | Audit log actors | Owner, and manager for their own actions | `packet.assign` by admin, `packet.accept` and `jangad.issue` by ravi |
+
+- **Test issues found:** the first run's lot creation was fine, but my script read the wrong value for the new packet code. The API was not at fault. It was re-run with the correct code.
+
+## Step 48 – Frontend: assignments and accept
+
+- **Files:**
+  - `client/src/pages/TeamPage.jsx` – a table to assign each karigar to a manager, and a form to give packets (by code) to a manager.
+  - `client/src/pages/MovementsPage.jsx` – when a manager scans a packet that was given to them but not yet accepted, an **Accept packet** box appears.
+  - `client/src/App.jsx` – passes the logged-in user to the movements page.
+  - `client/src/api.js` and `client/src/styles.css` – the new calls and styles.
+- **Browser check:** signed in as the manager, scanned NV0000067 (given to them, not accepted), and the accept box appeared.
+- **Known gap:** the issue form still shows above the accept box. The server refuses the issue until the packet is accepted, so nothing is moved, but the form could be hidden until acceptance.
+- **Build:** `npx vite build` succeeded.
+
 ## What is not built yet
 
-- Managers seeing only their own workers and packets.
-- A change-password screen. Passwords are set at creation; changing one needs a database update for now.
+- Hiding the issue form until a packet is accepted (the server already enforces this).
+- Managers do not yet see a "my packets" list of accepted packets on their own page.
+- A change-password screen.
 - Jobwork bills for external units.
 - Carry-forward of negative payroll balances.
 - Packet splitting and merging (the parent-child lineage tree).

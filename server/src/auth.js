@@ -72,6 +72,8 @@ const OWNER_ONLY = [
   { prefix: '/api/audit' },
   { prefix: '/api/wages' },                       // pay, advances, deductions
   { prefix: '/api/users' },
+  { prefix: '/api/assignments' },                 // giving packets to a manager
+  { method: 'PATCH', prefix: '/api/workers' },    // giving a karigar to a manager
   { method: 'POST', prefix: '/api/workers' },     // adding karigars
   { method: 'PATCH', prefix: '/api/stages' },     // loss limits
   { method: 'GET', suffix: '/label.svg' },        // label printing

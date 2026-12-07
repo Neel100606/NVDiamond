@@ -60,7 +60,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={ownerOnly(<DashboardPage />)} />
           <Route path="/lots" element={ownerOnly(<LotsPage />)} />
-          <Route path="/movements" element={<MovementsPage />} />
+          <Route path="/movements" element={<MovementsPage user={user} />} />
           <Route path="/jangads" element={<JangadPage />} />
           <Route path="/payroll" element={ownerOnly(<PayrollPage />)} />
           <Route path="/team" element={ownerOnly(<TeamPage />)} />

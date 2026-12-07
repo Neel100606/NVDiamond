@@ -30,6 +30,9 @@ button.secondary { background: #e6eaf2; color: #1d2330; }
 .who { margin-left: auto; display: flex; gap: 12px; align-items: center; font-size: 14px; }
 .who button { padding: 5px 10px; }
 .center { text-align: center; padding: 40px; }
+.accept-box { background: #fff8e1; border: 1px solid #f0c75e; border-radius: 6px; padding: 12px; margin-top: 12px; display: grid; gap: 8px; }
+.accept-box p { margin: 0; }
+textarea { padding: 8px; border: 1px solid #c9ced9; border-radius: 4px; font-size: 14px; font-family: inherit; }
 .details-cell { font-size: 13px; color: #3c4658; }
 h3 { font-size: 15px; margin: 18px 0 8px; }
 tfoot th { text-align: left; padding: 8px; border-top: 2px solid #c9ced9; }

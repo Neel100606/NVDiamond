@@ -10,6 +10,7 @@ import dashboardRouter from './routes/dashboard.js';
 import auditRouter from './routes/audit.js';
 import authRouter from './routes/auth.js';
 import usersRouter from './routes/users.js';
+import assignmentsRouter from './routes/assignments.js';
 import { authenticate, policy } from './auth.js';
 import { RuleError } from './movements.js';
 
@@ -32,6 +33,7 @@ app.use('/api/wages', wagesRouter);
 app.use('/api/dashboard', dashboardRouter);
 app.use('/api/audit', auditRouter);
 app.use('/api/users', usersRouter);
+app.use('/api/assignments', assignmentsRouter);
 
 // Business-rule failures (wrong state, wrong PIN, loss alert) return their own status and message.
 // Anything else is a server error.

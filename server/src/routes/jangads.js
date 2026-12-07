@@ -2,26 +2,34 @@ import { Router } from 'express';
 import { pool } from '../db.js';
 import { isValidPacketCode } from '../barcode.js';
 import { issueBatch, returnBatch } from '../movements.js';
+import { checkPackets, checkWorker, isManager } from '../scope.js';
 
 const router = Router();
 
-// Every jangad, newest first (the list page).
-router.get('/', async (_req, res) => {
+// Every jangad, newest first (the list page). A manager sees only their karigars' slips.
+router.get('/', async (req, res) => {
+  const params = [];
+  let where = '';
+  if (isManager(req)) {
+    params.push(req.user.id);
+    where = 'WHERE w.manager_id = $1';
+  }
   const { rows } = await pool.query(`
     SELECT j.*, w.name AS worker_name, s.name AS stage_name
     FROM jangads j
     JOIN workers w ON w.id = j.worker_id
     JOIN stages s ON s.id = j.stage_id
+    ${where}
     ORDER BY j.id DESC
     LIMIT 200
-  `);
+  `, params);
   res.json(rows);
 });
 
 // One jangad with its packets (the printable slip).
 router.get('/:no', async (req, res) => {
   const { rows: head } = await pool.query(
-    `SELECT j.*, w.name AS worker_name, s.name AS stage_name
+    `SELECT j.*, w.name AS worker_name, s.name AS stage_name, w.manager_id AS worker_manager_id
        FROM jangads j
        JOIN workers w ON w.id = j.worker_id
        JOIN stages s ON s.id = j.stage_id
@@ -29,6 +37,9 @@ router.get('/:no', async (req, res) => {
     [req.params.no.toUpperCase()],
   );
   if (!head[0]) return res.status(404).json({ error: 'jangad not found' });
+  if (isManager(req) && head[0].worker_manager_id !== req.user.id) {
+    return res.status(404).json({ error: 'jangad not found' });
+  }
 
   const { rows: packets } = await pool.query(
     `SELECT p.code, p.kind, e.carats_before, e.pieces_before, e.carats_after, e.pieces_after,
@@ -50,6 +61,9 @@ router.post('/issue', async (req, res) => {
     return res.status(400).json({ error: 'codes must be a list of valid packet codes' });
   }
   if (!worker_id || !pin) return res.status(400).json({ error: 'worker_id and pin are required' });
+  const upper = codes.map((c) => c.toUpperCase());
+  await checkPackets(req, upper);
+  await checkWorker(req, Number(worker_id));
   const result = await issueBatch({
     codes: codes.map((c) => c.toUpperCase()),
     workerId: worker_id,
@@ -75,6 +89,7 @@ router.post('/return', async (req, res) => {
       return res.status(400).json({ error: `carats and pieces are required for ${it.code}` });
     }
   }
+  await checkPackets(req, items.map((it) => it.code.toUpperCase()));
   const result = await returnBatch({
     items: items.map((it) => ({
       code: it.code.toUpperCase(),
