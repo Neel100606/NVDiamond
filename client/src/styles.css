@@ -17,6 +17,10 @@ button { padding: 9px 14px; border: 0; border-radius: 4px; background: #2f6fed; 
 button:disabled { background: #9aa6bd; cursor: not-allowed; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eceef3; }
+button.secondary { background: #e6eaf2; color: #1d2330; }
+.alert { color: #b42318; }
+.alert input { border-color: #b42318; }
+.alert-row td { background: #fdecea; }
 .ok { color: #1b7a3a; }
 .error { color: #b42318; }
 .hint { color: #5b6476; font-size: 14px; }

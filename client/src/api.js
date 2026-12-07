@@ -23,4 +23,13 @@ export const api = {
   findPacket: (code) => request(`/packets/by-code/${encodeURIComponent(code)}`),
   markLabelPrinted: (code) =>
     request(`/packets/by-code/${encodeURIComponent(code)}/label-printed`, { method: 'POST' }),
+  packetHistory: (code) => request(`/packets/by-code/${encodeURIComponent(code)}/history`),
+  issuePacket: (code, body) =>
+    request(`/packets/by-code/${encodeURIComponent(code)}/issue`, { method: 'POST', body: JSON.stringify(body) }),
+  returnPacket: (code, body) =>
+    request(`/packets/by-code/${encodeURIComponent(code)}/return`, { method: 'POST', body: JSON.stringify(body) }),
+  listStages: () => request('/stages'),
+  updateStage: (id, body) => request(`/stages/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  listWorkers: () => request('/workers'),
+  createWorker: (body) => request('/workers', { method: 'POST', body: JSON.stringify(body) }),
 };

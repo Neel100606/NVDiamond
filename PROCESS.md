@@ -113,11 +113,103 @@ Stack: Vite + React (frontend), Node.js + Express (API), PostgreSQL (database), 
   - `/labels` – the three packets from the smoke test are listed with their codes.
   - `/scan` – no console errors.
 
+## Step 12 – First push to GitHub
+
+- **Commit:** `5dcfaec` – "Phase 1: lots, packets, Code 128 barcodes, and label printing" (25 files).
+- **Command:** `git push -u origin main` → `main` now tracks `origin/main` on `github.com/Neel100606/NVDiamond`.
+- **Note:** The `gh` CLI is not installed, so the push used plain `git` with the remote already configured.
+
+## Docker – what it is and why it is used
+
+- **Problem it solves:** The app needs PostgreSQL. Installing PostgreSQL directly on Windows means installers, service setup, and version differences. Another developer, or the production server, could end up with a different version.
+- **What Docker does:** It runs software in a *container*: a sealed package with the exact program, version, and settings. The container runs the same way on any machine.
+- **Pieces used here:**
+  - *Image* – `postgres:16`, a template downloaded once from Docker Hub.
+  - *Container* – `nvdiamond-db`, a running copy of that image.
+  - *Volume* – `nvdiamond_nvdiamond_pgdata`, where the database files are stored. It survives when the container is stopped or recreated, so data is kept.
+  - *Port mapping* – `5432:5432` makes the database reachable at `localhost:5432` from the Node API.
+  - *docker-compose.yml* – a single file describing all of the above, started with one command.
+- **Commands used:**
+  - `docker compose up -d db` – start the database in the background (the first run downloads the image).
+  - `docker exec nvdiamond-db pg_isready -U nvdiamond` – check the database is ready.
+- **Why it matters for this website:** The Node API and the database are kept separate. Anyone who clones the repo runs one command and gets the same database, so the schema and data behave the same for everyone.
+- **What Docker is not doing (yet):** The API and the Vite frontend run directly on Node, not in containers. Containerizing them is a deployment step to do later, when the app is hosted.
+
+## Step 13 – Phase 2 design
+
+- **Goal:** Track each packet through the pipeline, with issue and return events, weight, piece counts, and loss alerts.
+- **Rules decided:**
+  - A packet can only be issued to the next stage in order. Skipping a stage needs an override reason.
+  - A packet can only be issued if it is not already with a karigar.
+  - Issue requires the karigar's PIN, so a packet is never issued to the wrong person by mistake.
+  - A return is refused (409) if the weight loss is above the stage's limit, if the weight went up, or if the piece count does not match. The return is saved only after an override reason is given.
+  - Every issue and return is one row in `packet_events`. That table is the packet's history.
+- **Default pipeline (from the spec):** Planning, Marking, Laser Sawing, Bruting (Ghat, 15% loss limit), Blocking, Polishing (5% loss limit), Boiling/Cleaning, Final Grading.
+
+## Step 14 – Phase 2 database
+
+- **File:** `server/migrations/002_stages_and_movements.sql`
+- **Tables:**
+  - `stages` – pipeline in order, with `max_loss_pct` and `expected_days`
+  - `workers` – karigars, with the PIN stored as a salted hash
+  - `packet_events` – one row per issue or return
+  - `packets` gains `current_stage_id`, `holder_worker_id`, `holder_since`
+- **Command:** `node src/migrate.js` → `applied 002_stages_and_movements.sql`.
+
+## Step 15 – PIN hashing
+
+- **File:** `server/src/pin.js`
+- **What it does:** Hashes a PIN with Node's built-in `scrypt` and a random salt. Checks it with `timingSafeEqual`, which avoids leaking information through response timing.
+- **Why:** A plain-text PIN in the database would be exposed in any data leak.
+
+## Step 16 – Movement rules
+
+- **File:** `server/src/movements.js`
+- **Functions:** `issuePacket` and `returnPacket`. Each runs in one transaction with `SELECT … FOR UPDATE`, so two scans of the same packet at the same moment cannot both succeed.
+- **Error type:** `RuleError` carries an HTTP status and extra details (such as the loss percentage and the list of alerts).
+
+## Step 17 – Routes for stages, workers, and movements
+
+- **Files:** `server/src/routes/stages.js`, `server/src/routes/workers.js`, and the new routes in `server/src/routes/packets.js`
+- **New endpoints:**
+  - `GET /api/stages`, `PATCH /api/stages/:id` (set loss limit or expected days)
+  - `GET /api/workers`, `POST /api/workers` (PIN must be 4 to 8 digits; the hash is never returned)
+  - `POST /api/packets/by-code/:code/issue`
+  - `POST /api/packets/by-code/:code/return`
+  - `GET /api/packets/by-code/:code/history`
+- **Error handler:** `server/src/index.js` now returns `RuleError` responses with their own status instead of a generic 500.
+
+## Step 18 – Phase 2 API test run
+
+I ran the flow with curl against packet `NV0000018` (2.5 ct):
+
+| # | Action | Expected | Result |
+|---|---|---|---|
+| 1 | Issue to Ramesh, correct PIN | 201 | 201 |
+| 2 | Issue again while with a karigar | 409 | 409 "already with a karigar" |
+| 3 | Return at 2.2 ct, 1 piece | 201, 12% loss, no limit at Planning | 201 |
+| 4 | Issue with wrong PIN | 401 | 401 "wrong PIN" |
+| 5 | Skip to Bruting without override | 409, expected "Marking" | 409 |
+| 6–7 | Issue Marking, return at 2.0 ct | 201 | 201 |
+| 8 | Issue Bruting using an override | 201 | 201 |
+| 9 | Return at 1.5 ct, 25% loss over 15% limit | 409 with alert | 409 "loss 25% is above the Bruting (Ghat) limit of 15.00%" |
+| 10 | Same return with override reason | 201, alert saved | 201 |
+| 11 | Packet state | in_office, 1.500 ct | in_office, 1.500 ct, Bruting (Ghat) |
+
+- **Problem found during testing:** My first attempt to restart the API used `taskkill /IM node.exe`, which kills every Node process, including the Vite dev server. The permission check blocked that command. I replaced it with a targeted kill of the one process listening on port 4000 (found with `netstat -ano`).
+
+## Step 19 – Frontend for Phase 2
+
+- **Files:**
+  - `client/src/pages/MovementsPage.jsx` – scan a packet, issue it to a karigar with a PIN, or return it with weight and pieces. If a rule blocks the step, the reason is shown and an override box appears. The history table is shown underneath, with alert rows highlighted.
+  - `client/src/pages/TeamPage.jsx` – add karigars and set each stage's loss limit and expected days.
+  - `client/src/api.js`, `client/src/App.jsx`, `client/src/styles.css` – new API calls, navigation, and styles.
+- **Commands:** `npx vite build` succeeded. `/movements` and `/team` load in the browser with no console errors.
+
 ## What is not built yet (next phases)
 
 - Login and roles (Owner, Manager, Worker). Right now anyone with the URL can use the app.
-- Issue, return, and handover events with weight recording (Phase 2).
-- Stage pipeline and loss-threshold alerts (Phase 2).
+- Overdue alerts using `expected_days` (the field is stored, but nothing reads it yet).
 - Jangad slips (Phase 3), karigar wages (Phase 4), dashboards and audit reports (Phase 5).
 - Packet splitting and merging (lineage tree).
 - Voiding and reprinting a label.

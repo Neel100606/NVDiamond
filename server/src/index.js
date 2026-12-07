@@ -2,6 +2,9 @@ import express from 'express';
 import cors from 'cors';
 import lotsRouter from './routes/lots.js';
 import packetsRouter from './routes/packets.js';
+import stagesRouter from './routes/stages.js';
+import workersRouter from './routes/workers.js';
+import { RuleError } from './movements.js';
 
 const app = express();
 app.use(cors({ origin: 'http://localhost:5173' }));
@@ -10,9 +13,15 @@ app.use(express.json());
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.use('/api/lots', lotsRouter);
 app.use('/api/packets', packetsRouter);
+app.use('/api/stages', stagesRouter);
+app.use('/api/workers', workersRouter);
 
-// Last-resort error handler: keeps the server alive and returns JSON.
+// Business-rule failures (wrong state, wrong PIN, loss alert) return their own status and message.
+// Anything else is a server error.
 app.use((err, _req, res, _next) => {
+  if (err instanceof RuleError) {
+    return res.status(err.status).json({ error: err.message, ...err.extra });
+  }
   console.error(err);
   res.status(500).json({ error: 'internal server error' });
 });
