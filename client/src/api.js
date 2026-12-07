@@ -49,6 +49,7 @@ export const api = {
   login: (username, password) =>
     request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
   logout: () => request('/auth/logout', { method: 'POST' }),
+  changePassword: (body) => request('/auth/password', { method: 'POST', body: JSON.stringify(body) }),
   listUsers: () => request('/users'),
   createUser: (body) => request('/users', { method: 'POST', body: JSON.stringify(body) }),
   assignPackets: (body) => request('/assignments', { method: 'POST', body: JSON.stringify(body) }),

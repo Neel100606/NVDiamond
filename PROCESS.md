@@ -493,11 +493,22 @@ I ran the flow with curl against packet `NV0000018` (2.5 ct):
 - **Known gap:** the issue form still shows above the accept box. The server refuses the issue until the packet is accepted, so nothing is moved, but the form could be hidden until acceptance.
 - **Build:** `npx vite build` succeeded.
 
+## Step 49 – Finishing items and hosting preparation
+
+- **Issue form hidden until accepted:** a manager scanning a packet that was given to them but not accepted now sees only the accept box. The server already refused the issue; the form is now hidden too.
+- **Change password:** `POST /api/auth/password` (needs the current password; ends the user's other sessions) and a page at `/password`, linked from the user name in the header.
+  - **Bug found and fixed:** the first version used a helper that was never defined in the route file, so the request returned 500 after the password had already changed. The helper was added and the test was re-run.
+  - **Test result:** wrong current password → 401; correct change → 200; the old password stops working and the new one works; another device's session ends, while the device that changed it stays signed in.
+- **Secure cookie:** when `NODE_ENV=production`, the session cookie is marked `Secure` (sent only over HTTPS).
+- **Hosting settings (no change in local behaviour):**
+  - `DATABASE_SSL=true` turns on SSL for a hosted database such as Neon.
+  - `CORS_ORIGIN` sets the allowed frontend address on a host. It defaults to `http://localhost:5173`.
+  - `trust proxy` is set so that Render's HTTPS proxy is recognised.
+- **Frontend routing file:** `client/vercel.json` sends `/api/*` to the Render API and all other pages to `index.html`. The Render address is a placeholder until the API is deployed.
+
 ## What is not built yet
 
-- Hiding the issue form until a packet is accepted (the server already enforces this).
 - Managers do not yet see a "my packets" list of accepted packets on their own page.
-- A change-password screen.
 - Jobwork bills for external units.
 - Carry-forward of negative payroll balances.
 - Packet splitting and merging (the parent-child lineage tree).

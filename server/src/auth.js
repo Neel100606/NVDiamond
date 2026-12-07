@@ -35,15 +35,18 @@ export async function deleteSession(token) {
   await pool.query('DELETE FROM sessions WHERE token_hash = $1', [sha256(token)]);
 }
 
+// In production the cookie is sent only over HTTPS ("Secure"). Local development uses plain HTTP.
+const SECURE = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+
 export function setSessionCookie(res, token, expires) {
   res.setHeader(
     'Set-Cookie',
-    `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Expires=${expires.toUTCString()}`,
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Expires=${expires.toUTCString()}${SECURE}`,
   );
 }
 
 export function clearSessionCookie(res) {
-  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
+  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${SECURE}`);
 }
 
 // Look up the logged-in user from the session cookie. Attaches req.user if valid.

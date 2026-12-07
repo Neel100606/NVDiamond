@@ -15,7 +15,10 @@ import { authenticate, policy } from './auth.js';
 import { RuleError } from './movements.js';
 
 const app = express();
-app.use(cors({ origin: 'http://localhost:5173', credentials: true }));
+// Behind Render's proxy, trust one hop so Express sees HTTPS correctly.
+app.set('trust proxy', 1);
+// Local development uses the Vite address. On a host, set CORS_ORIGIN to the frontend address.
+app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:5173', credentials: true }));
 app.use(express.json());
 
 // Public: health check and login.

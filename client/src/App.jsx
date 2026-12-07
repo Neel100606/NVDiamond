@@ -11,6 +11,7 @@ import JangadPage from './pages/JangadPage.jsx';
 import PayrollPage from './pages/PayrollPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import AuditPage from './pages/AuditPage.jsx';
+import PasswordPage from './pages/PasswordPage.jsx';
 
 export default function App() {
   // undefined = still checking, null = not logged in, object = logged in
@@ -52,7 +53,7 @@ export default function App() {
           <NavLink to="/scan">Scan</NavLink>
         </nav>
         <span className="who">
-          {user.username} ({user.role})
+          <NavLink to="/password">{user.username} ({user.role})</NavLink>
           <button type="button" className="secondary" onClick={logout}>Log out</button>
         </span>
       </header>
@@ -67,6 +68,7 @@ export default function App() {
           <Route path="/audit" element={ownerOnly(<AuditPage />)} />
           <Route path="/labels" element={ownerOnly(<LabelsPage />)} />
           <Route path="/scan" element={<ScanPage />} />
+          <Route path="/password" element={<PasswordPage />} />
           <Route path="*" element={<Navigate to="/movements" replace />} />
         </Routes>
       </main>

@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
-import { verifyPin } from '../pin.js';
+import { hashPin, verifyPin } from '../pin.js';
+import { createHash } from 'node:crypto';
+
+const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 import { audit } from '../audit.js';
 import {
   authenticate, clearSessionCookie, createSession, deleteSession, readCookie, setSessionCookie, SESSION_COOKIE,
@@ -48,6 +51,24 @@ router.post('/logout', async (req, res) => {
   const token = readCookie(req, SESSION_COOKIE);
   if (token) await deleteSession(token);
   clearSessionCookie(res);
+  res.json({ ok: true });
+});
+
+// Change my own password. Needs the current password. All other sessions of this user end.
+router.post('/password', authenticate, async (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'please log in' });
+  const current = String(req.body?.current_password ?? '');
+  const next = String(req.body?.new_password ?? '');
+  if (next.length < 8) return res.status(400).json({ error: 'new password must be at least 8 characters' });
+
+  const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
+  if (!rows[0] || !verifyPin(current, rows[0].password_hash)) {
+    return res.status(401).json({ error: 'current password is wrong' });
+  }
+  await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hashPin(next), req.user.id]);
+  const token = readCookie(req, SESSION_COOKIE);
+  await pool.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [req.user.id, sha256(token ?? '')]);
+  await audit(null, { action: 'auth.password_change', entity: 'user', entityId: req.user.id });
   res.json({ ok: true });
 });
 

@@ -111,7 +111,7 @@ export default function MovementsPage({ user }) {
         )}
       </section>
 
-      {packet && (
+      {packet && !(user?.role === 'manager' && packet.manager_name && !packet.manager_accepted_at) && (
         <section className="card">
           <div className="toolbar">
             <button type="button" className={mode === 'issue' ? '' : 'secondary'} disabled={!!packet.holder_worker_id} onClick={() => setMode('issue')}>Issue to karigar</button>

@@ -9,7 +9,11 @@ export const DATABASE_URL =
 // so a date does not shift by the timezone offset.
 pg.types.setTypeParser(1082, (value) => value);
 
-export const pool = new pg.Pool({ connectionString: DATABASE_URL });
+// Hosted databases (such as Neon) need SSL. Set DATABASE_SSL=true on the host.
+export const pool = new pg.Pool({
+  connectionString: DATABASE_URL,
+  ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
+});
 
 // Run a function inside a transaction. Rolls back on any error.
 export async function withTransaction(fn) {
