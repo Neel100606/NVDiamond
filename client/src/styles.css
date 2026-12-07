@@ -1,23 +1,31 @@
 * { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, Segoe UI, Arial, sans-serif; background: #f4f5f7; color: #1d2330; }
-h2 { margin: 0 0 12px; font-size: 18px; }
-.topbar { display: flex; align-items: center; gap: 24px; padding: 12px 24px; background: #1d2330; color: #fff; }
-.topbar nav { display: flex; gap: 16px; }
-.topbar a { color: #cfd6e4; text-decoration: none; padding: 4px 8px; border-radius: 4px; }
-.topbar a.active { background: #34405a; color: #fff; }
-main { padding: 24px; }
+body { margin: 0; font-family: system-ui, Segoe UI, Arial, sans-serif; background: #f4f5f7; color: #1d2330; line-height: 1.4; -webkit-font-smoothing: antialiased; }
+h2 { margin: 0 0 14px; font-size: 18px; font-weight: 650; }
+.topbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 24px; padding: 10px 24px; background: #1d2330; color: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.15); position: sticky; top: 0; z-index: 10; }
+.topbar > strong { font-size: 17px; letter-spacing: .3px; }
+.topbar nav { display: flex; flex-wrap: wrap; gap: 4px; }
+.topbar a { color: #cfd6e4; text-decoration: none; padding: 6px 10px; border-radius: 6px; font-size: 14px; transition: background .15s, color .15s; }
+.topbar a:hover { background: #2a3448; color: #fff; }
+.topbar a.active { background: #2f6fed; color: #fff; }
+main { padding: 24px; max-width: 1280px; margin: 0 auto; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-.card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.card { background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(16,24,40,.08), 0 1px 2px rgba(16,24,40,.04); }
 .card.wide { grid-column: 1 / -1; }
 .card.narrow { max-width: 520px; }
 .form { display: grid; gap: 10px; }
 label { display: grid; gap: 4px; font-size: 14px; }
-input, select { padding: 8px; border: 1px solid #c9ced9; border-radius: 4px; font-size: 14px; }
-button { padding: 9px 14px; border: 0; border-radius: 4px; background: #2f6fed; color: #fff; font-size: 14px; cursor: pointer; justify-self: start; }
+input, select { padding: 8px 10px; border: 1px solid #c9ced9; border-radius: 6px; font-size: 14px; background: #fff; color: #1d2330; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: #2f6fed; box-shadow: 0 0 0 3px rgba(47,111,237,.18); }
+button { padding: 9px 16px; border: 0; border-radius: 6px; background: #2f6fed; color: #fff; font-size: 14px; font-weight: 550; cursor: pointer; justify-self: start; transition: background .15s, box-shadow .15s; }
+button:hover:not(:disabled) { background: #2559c9; }
+button:focus-visible { outline: 3px solid rgba(47,111,237,.35); outline-offset: 2px; }
 button:disabled { background: #9aa6bd; cursor: not-allowed; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eceef3; }
+th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #eceef3; vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: #5b6476; font-weight: 600; }
+tbody tr:hover td { background: #f8f9fb; }
 button.secondary { background: #e6eaf2; color: #1d2330; }
+button.secondary:hover:not(:disabled) { background: #d8dfeb; }
 .totals { font-size: 16px; margin-top: 16px; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .kpi { background: #f4f5f7; border-radius: 8px; padding: 14px; display: grid; gap: 4px; }
@@ -62,6 +70,21 @@ tfoot th { text-align: left; padding: 8px; border-top: 2px solid #c9ced9; }
 .slip-head button { margin-left: 8px; }
 .slip table { font-size: 13px; }
 .signatures { display: flex; justify-content: space-between; margin-top: 48px; font-size: 14px; }
+
+/* Small screens: stack the two-column layouts and tighten spacing */
+@media (max-width: 860px) {
+  .grid-2 { grid-template-columns: 1fr; }
+  .row { grid-template-columns: 1fr; }
+  .who { margin-left: 0; }
+}
+@media (max-width: 600px) {
+  main { padding: 14px; }
+  .topbar { padding: 10px 14px; }
+  .card { padding: 14px; }
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .scan-input { font-size: 18px; }
+  table { display: block; overflow-x: auto; white-space: nowrap; }
+}
 
 @media print {
   body { background: #fff; }
