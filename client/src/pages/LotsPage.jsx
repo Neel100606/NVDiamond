@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 
-const emptyLot = { supplier: '', purchase_date: '', total_carats: '', piece_count: '', purchase_rate: '', notes: '' };
+const emptyLot = { supplier_id: '', purchase_date: '', total_carats: '', piece_count: '', notes: '' };
 
 export default function LotsPage() {
   const [lots, setLots] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
   const [lotForm, setLotForm] = useState(emptyLot);
   const [selectedLotId, setSelectedLotId] = useState(null);
   const [packetForm, setPacketForm] = useState({ kind: 'single', pieces: 1, carats: '', quantity: 1 });
@@ -12,14 +13,14 @@ export default function LotsPage() {
   const [error, setError] = useState('');
 
   const load = () => api.listLots().then(setLots).catch((e) => setError(e.message));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); api.listSuppliers().then(setSuppliers).catch(() => {}); }, []);
 
   async function saveLot(e) {
     e.preventDefault();
     setError(''); setMessage('');
     try {
       const lot = await api.createLot(lotForm);
-      setMessage(`Lot #${lot.id} from ${lot.supplier} saved.`);
+      setMessage(`Lot #${lot.id} from ${lot.supplier} saved. Now create its packets.`);
       setLotForm(emptyLot);
       setSelectedLotId(lot.id);
       load();
@@ -48,13 +49,18 @@ export default function LotsPage() {
   return (
     <div className="grid-2">
       <section className="card">
-        <h2>1. Register a rough lot (kapan)</h2>
+        <h2>1. Register a lot from a supplier</h2>
+        <p className="hint">The supplier must be added first under Suppliers.</p>
         <form onSubmit={saveLot} className="form">
-          <label>Supplier<input required value={lotForm.supplier} onChange={(e) => setLotForm({ ...lotForm, supplier: e.target.value })} /></label>
+          <label>Supplier
+            <select required value={lotForm.supplier_id} onChange={(e) => setLotForm({ ...lotForm, supplier_id: e.target.value })}>
+              <option value="" disabled>Choose a supplier</option>
+              {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
           <label>Purchase date<input type="date" value={lotForm.purchase_date} onChange={(e) => setLotForm({ ...lotForm, purchase_date: e.target.value })} /></label>
           <label>Total carats<input required type="number" step="0.001" min="0.001" value={lotForm.total_carats} onChange={(e) => setLotForm({ ...lotForm, total_carats: e.target.value })} /></label>
           <label>Piece count<input required type="number" min="1" value={lotForm.piece_count} onChange={(e) => setLotForm({ ...lotForm, piece_count: e.target.value })} /></label>
-          <label>Purchase rate (per carat)<input type="number" step="0.01" value={lotForm.purchase_rate} onChange={(e) => setLotForm({ ...lotForm, purchase_rate: e.target.value })} /></label>
           <label>Notes<input value={lotForm.notes} onChange={(e) => setLotForm({ ...lotForm, notes: e.target.value })} /></label>
           <button type="submit">Save lot</button>
         </form>
@@ -62,6 +68,7 @@ export default function LotsPage() {
 
       <section className="card">
         <h2>2. Create packets in a lot</h2>
+        <p className="hint">This makes the barcode numbers. Print them from Labels, then stick them on the packets.</p>
         <form onSubmit={makePackets} className="form">
           <label>Lot
             <select required value={selectedLotId ?? ''} onChange={(e) => setSelectedLotId(Number(e.target.value))}>

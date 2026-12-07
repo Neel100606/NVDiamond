@@ -21,11 +21,9 @@ export default function AuditPage() {
           <option value="packet.create">Packets created</option>
           <option value="worker.create">Karigar added</option>
           <option value="stage.update">Stage limit changed</option>
-          <option value="rate.create">Rate added</option>
-          <option value="advance.create">Advance</option>
-          <option value="deduction.create">Deduction</option>
-          <option value="jangad.issue">Jangad: issue</option>
-          <option value="jangad.return">Jangad: return</option>
+          <option value="handover">Hand over</option>
+          <option value="packet.remove">Packet removed</option>
+          <option value="packet.sent_out">Packet sent out</option>
           <option value="packet.polish">Polished approval</option>
         </select>
       </div>

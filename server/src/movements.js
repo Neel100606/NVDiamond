@@ -1,10 +1,9 @@
-// Business rules for moving packets between the office and karigars.
-// A movement is always a batch: every packet in the batch goes on one jangad (transfer slip).
-// A single packet is just a batch of one. Each batch runs in one transaction,
-// so either every packet moves or none does.
+// Handovers: every move of a packet between the office, a manager and a karigar.
+// One handover = one entry. The weight and piece count typed at the handover are the
+// weight the packet has now, and they are the "before" for the next person.
+// A batch is many packets handed to one receiver; all of them share one slip number.
+// The whole batch runs in one transaction: either every packet moves or none does.
 import { withTransaction } from './db.js';
-import { verifyPin } from './pin.js';
-import { recordEarning } from './wages.js';
 import { audit } from './audit.js';
 
 export class RuleError extends Error {
@@ -16,233 +15,180 @@ export class RuleError extends Error {
 }
 
 const round2 = (n) => Math.round(n * 100) / 100;
+const KINDS = ['office', 'manager', 'karigar'];
 
-// Lock a packet row by its barcode value so two scans cannot change it at the same time.
+// Lock a packet row so two handovers cannot change it at the same time.
 async function lockPacket(client, code) {
   const packet = (await client.query('SELECT * FROM packets WHERE code = $1 FOR UPDATE', [code])).rows[0];
   if (!packet) throw new RuleError(404, `packet ${code} not found`, { packet_code: code });
+  if (packet.status === 'sent_out' || packet.status === 'removed') {
+    throw new RuleError(409, `${code} has left the workplace (${packet.status.replace('_', ' ')}) and cannot be moved`, { packet_code: code });
+  }
   return packet;
 }
 
-// Create the jangad row with a sequential number like JG-000007.
-async function createJangad(client, { direction, workerId, stageId, packetCount, totalCarats, totalPieces }) {
-  const { rows: seq } = await client.query("SELECT nextval('jangad_no_seq') AS seq");
-  const jangadNo = `JG-${String(seq[0].seq).padStart(6, '0')}`;
-  const { rows } = await client.query(
-    `INSERT INTO jangads (jangad_no, direction, worker_id, stage_id, packet_count, total_carats, total_pieces)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     RETURNING *`,
-    [jangadNo, direction, workerId, stageId, packetCount, totalCarats, totalPieces],
-  );
-  return rows[0];
+// Where a packet is now: with a karigar, with a manager, or in the office.
+function holderOf(packet) {
+  if (packet.holder_worker_id) return { kind: 'karigar', id: packet.holder_worker_id };
+  if (packet.manager_id) return { kind: 'manager', id: packet.manager_id };
+  return { kind: 'office', id: null };
 }
 
-// Issue a batch of packets to one karigar for one stage.
-// stageId: optional. Without it, each packet goes to its next stage in order,
-// and all packets in the batch must share the same next stage.
-export function issueBatch({ codes, workerId, pin, stageId, overrideReason }) {
-  if (!Array.isArray(codes) || codes.length === 0) throw new RuleError(400, 'no packets given');
-  if (new Set(codes).size !== codes.length) throw new RuleError(400, 'the same packet appears twice');
-
-  return withTransaction(async (client) => {
-    const worker = (await client.query('SELECT * FROM workers WHERE id = $1 AND active', [workerId])).rows[0];
-    if (!worker) throw new RuleError(404, 'karigar not found');
-    if (!verifyPin(pin, worker.pin_hash)) throw new RuleError(401, 'wrong PIN');
-
-    const stages = (await client.query('SELECT * FROM stages ORDER BY position')).rows;
-    const nextStageFor = (packet) => {
-      const nextPosition = packet.current_stage_id
-        ? stages.find((s) => s.id === packet.current_stage_id).position + 1
-        : 1;
-      return stages.find((s) => s.position === nextPosition);
-    };
-
-    const requestedStage = stageId ? stages.find((s) => s.id === Number(stageId)) : null;
-    if (stageId && !requestedStage) throw new RuleError(404, 'stage not found');
-
-    const packets = [];
-    for (const code of codes) {
-      const packet = await lockPacket(client, code);
-      if (packet.holder_worker_id) {
-        throw new RuleError(409, `${code} is already with a karigar; return it first`, { packet_code: code });
-      }
-      const next = nextStageFor(packet);
-      if (!next) throw new RuleError(409, `${code} has finished every stage`, { packet_code: code });
-
-      const target = requestedStage ?? next;
-      if (target.id !== next.id && !overrideReason) {
-        throw new RuleError(409, `${code} must go to "${next.name}" next; give an override reason to skip`, {
-          packet_code: code,
-          expected_stage: next.name,
-        });
-      }
-      packets.push({ packet, target });
-    }
-
-    // One jangad is one stage, so every packet must be going to the same stage.
-    const stageIds = new Set(packets.map((p) => p.target.id));
-    if (stageIds.size > 1) {
-      throw new RuleError(409, 'these packets are at different stages; split them into separate jangads');
-    }
-    const stage = packets[0].target;
-
-    const totals = packets.reduce(
-      (t, { packet }) => ({ carats: t.carats + Number(packet.carats), pieces: t.pieces + Number(packet.pieces) }),
-      { carats: 0, pieces: 0 },
-    );
-    const jangad = await createJangad(client, {
-      direction: 'issue',
-      workerId: worker.id,
-      stageId: stage.id,
-      packetCount: packets.length,
-      totalCarats: round2(totals.carats),
-      totalPieces: totals.pieces,
-    });
-
-    for (const { packet } of packets) {
-      await client.query(
-        `UPDATE packets
-           SET holder_worker_id = $1, holder_since = now(), current_stage_id = $2, status = 'with_karigar'
-         WHERE id = $3`,
-        [worker.id, stage.id, packet.id],
-      );
-      await client.query(
-        `INSERT INTO packet_events
-           (packet_id, event_type, stage_id, worker_id, carats_before, pieces_before, override_reason, jangad_id)
-         VALUES ($1, 'issue', $2, $3, $4, $5, $6, $7)`,
-        [packet.id, stage.id, worker.id, packet.carats, packet.pieces, overrideReason ?? null, jangad.id],
-      );
-    }
-    await audit(client, {
-      action: 'jangad.issue',
-      entity: 'jangad',
-      entityId: jangad.jangad_no,
-      details: { karigar: worker.name, stage: stage.name, codes, override_reason: overrideReason ?? null },
-    });
-    return { jangad, count: packets.length };
-  });
-}
-
-// Return a batch of packets from one karigar, with the weighed carats and pieces for each.
-// Every problem in the batch is listed. The batch is refused until an override reason is given.
-export function returnBatch({ items, overrideReason }) {
+// Money-free rules for who may give to whom:
+//  - the admin can move anything anywhere;
+//  - a manager can only give their own packets to their own karigars, and take them back;
+//  - a karigar can only hand packets back to a manager (never straight to another karigar).
+export function handOver({ items, to, stageId, overrideReason, note, user }) {
   if (!Array.isArray(items) || items.length === 0) throw new RuleError(400, 'no packets given');
-  const codes = items.map((i) => i.code);
+  const codes = items.map((i) => String(i.code).toUpperCase());
   if (new Set(codes).size !== codes.length) throw new RuleError(400, 'the same packet appears twice');
+  for (const it of items) {
+    if (!(Number(it.carats) >= 0)) throw new RuleError(400, `${it.code}: enter the weight in carats`);
+    if (!Number.isInteger(Number(it.pieces)) || Number(it.pieces) < 0) {
+      throw new RuleError(400, `${it.code}: enter the number of pieces`);
+    }
+  }
+  if (!KINDS.includes(to?.kind)) throw new RuleError(400, 'choose who receives the packets');
+  const isOwner = user.role === 'owner';
+  const toId = to.kind === 'office' ? null : Number(to.id);
+  if (to.kind !== 'office' && !(toId > 0)) throw new RuleError(400, 'choose who receives the packets');
+  if (!isOwner && to.kind === 'office') throw new RuleError(403, 'only the admin can put packets back in the office');
+  if (!isOwner && to.kind === 'manager' && toId !== user.id) throw new RuleError(403, 'you can only take packets to yourself');
 
   return withTransaction(async (client) => {
+    let receiver = { name: 'Office' };
+    let stage = null;
+    if (to.kind === 'karigar') {
+      const w = (await client.query('SELECT * FROM workers WHERE id = $1 AND active', [toId])).rows[0];
+      if (!w) throw new RuleError(404, 'karigar not found');
+      if (!isOwner && w.manager_id !== user.id) throw new RuleError(403, 'this karigar is not yours');
+      receiver = { name: w.name, managerId: w.manager_id };
+      stage = (await client.query('SELECT * FROM stages WHERE id = $1', [Number(stageId)])).rows[0];
+      if (!stage) throw new RuleError(400, 'choose the work stage the karigar will do');
+    } else if (to.kind === 'manager') {
+      const m = (await client.query("SELECT * FROM users WHERE id = $1 AND role = 'manager' AND active", [toId])).rows[0];
+      if (!m) throw new RuleError(404, 'manager not found');
+      receiver = { name: m.username };
+    }
+
+    // Check every packet first. Nothing is written until the whole batch is allowed.
     const prepared = [];
-    for (const item of items) {
-      const packet = await lockPacket(client, item.code);
-      if (!packet.holder_worker_id) {
-        throw new RuleError(409, `${item.code} is not with a karigar`, { packet_code: item.code });
+    for (const it of items) {
+      const code = String(it.code).toUpperCase();
+      const packet = await lockPacket(client, code);
+      if (!isOwner && packet.manager_id !== user.id) {
+        throw new RuleError(403, `${code} is not assigned to you`, { packet_code: code });
       }
-      const issue = (
-        await client.query(
-          `SELECT * FROM packet_events WHERE packet_id = $1 AND event_type = 'issue'
-           ORDER BY created_at DESC, id DESC LIMIT 1`,
-          [packet.id],
-        )
-      ).rows[0];
-      const stage = (await client.query('SELECT * FROM stages WHERE id = $1', [packet.current_stage_id])).rows[0];
-      prepared.push({ packet, issue, stage, carats: item.carats, pieces: item.pieces });
+      const from = holderOf(packet);
+      if (from.kind === to.kind && from.id === toId) {
+        throw new RuleError(409, `${code} is already with ${to.kind === 'office' ? 'the office' : receiver.name}`, { packet_code: code });
+      }
+      if (from.kind === 'karigar' && to.kind === 'karigar') {
+        throw new RuleError(409, `${code} is with a karigar; hand it back to the manager first`, { packet_code: code });
+      }
+      if (from.kind === 'karigar' && to.kind === 'office' && !isOwner) {
+        throw new RuleError(403, 'only the admin can put packets back in the office');
+      }
+
+      const weight = round2(Number(it.carats));
+      const pieces = Number(it.pieces);
+      const row = { code, packet, from, weight, pieces, alert: false, alerts: [], lossPct: null, stageId: null };
+
+      // Checks apply when a karigar gives a packet back: compare with the weight they received.
+      if (from.kind === 'karigar') {
+        const received = (await client.query(
+          `SELECT h.*, s.name AS stage_name, s.max_loss_pct
+             FROM handovers h LEFT JOIN stages s ON s.id = h.stage_id
+            WHERE h.packet_id = $1 AND h.to_kind = 'karigar' AND h.to_id = $2
+            ORDER BY h.created_at DESC, h.id DESC LIMIT 1`,
+          [packet.id, from.id],
+        )).rows[0];
+        const base = received
+          ? { carats: Number(received.carats), pieces: received.pieces, stageId: received.stage_id, stageName: received.stage_name, maxLoss: received.max_loss_pct }
+          : { carats: Number(packet.carats), pieces: packet.pieces, stageId: packet.current_stage_id, stageName: null, maxLoss: null };
+        row.stageId = base.stageId;
+        row.lossPct = base.carats > 0 ? round2(((base.carats - weight) / base.carats) * 100) : 0;
+        if (weight > base.carats) {
+          row.alerts.push(`${code}: weight went UP from ${base.carats} ct to ${weight} ct`);
+        } else if (base.maxLoss !== null && base.maxLoss !== undefined && row.lossPct > Number(base.maxLoss)) {
+          row.alerts.push(`${code}: loss ${row.lossPct}% is above the ${base.stageName} limit of ${base.maxLoss}%`);
+        }
+        if (pieces !== base.pieces) {
+          row.alerts.push(`${code}: piece count ${pieces} does not match ${base.pieces} when it was given out`);
+        }
+        row.alert = row.alerts.length > 0;
+      }
+      if (to.kind === 'karigar') row.stageId = stage.id;
+      prepared.push(row);
     }
 
-    // A jangad comes back from one karigar at one stage.
-    const holders = new Set(prepared.map((p) => p.packet.holder_worker_id));
-    const stages = new Set(prepared.map((p) => p.stage.id));
-    if (holders.size > 1) throw new RuleError(409, 'these packets are with different karigars; return them separately');
-    if (stages.size > 1) throw new RuleError(409, 'these packets are at different stages; return them separately');
-
-    // Check each packet for problems.
-    const alerts = [];
-    for (const p of prepared) {
-      const before = Number(p.issue.carats_before);
-      const loss = before > 0 ? round2(((before - p.carats) / before) * 100) : 0;
-      const problems = [];
-      if (p.carats > before) {
-        problems.push(`${p.packet.code}: weight went UP from ${before} ct to ${p.carats} ct`);
-      } else if (p.stage.max_loss_pct !== null && loss > Number(p.stage.max_loss_pct)) {
-        problems.push(`${p.packet.code}: loss ${loss}% is above the ${p.stage.name} limit of ${p.stage.max_loss_pct}%`);
-      }
-      if (Number(p.pieces) !== Number(p.issue.pieces_before)) {
-        problems.push(`${p.packet.code}: piece count ${p.pieces} does not match ${p.issue.pieces_before} issued`);
-      }
-      p.loss = loss;
-      p.problems = problems;
-      alerts.push(...problems);
-    }
+    const alerts = prepared.flatMap((r) => r.alerts);
     if (alerts.length > 0 && !overrideReason) {
-      throw new RuleError(409, 'return needs an override reason: ' + alerts.join('; '), { alerts });
+      throw new RuleError(409, 'this needs an override reason: ' + alerts.join('; '), { alerts });
     }
 
-    const totals = prepared.reduce(
-      (t, p) => ({ carats: t.carats + p.carats, pieces: t.pieces + Number(p.pieces) }),
-      { carats: 0, pieces: 0 },
-    );
-    const jangad = await createJangad(client, {
-      direction: 'return',
-      workerId: prepared[0].packet.holder_worker_id,
-      stageId: prepared[0].stage.id,
-      packetCount: prepared.length,
-      totalCarats: round2(totals.carats),
-      totalPieces: totals.pieces,
-    });
+    const { rows: seq } = await client.query("SELECT nextval('handover_batch_seq') AS seq");
+    const batchNo = `HO-${String(seq[0].seq).padStart(6, '0')}`;
 
-    const missingRates = [];
-    for (const p of prepared) {
-      const alert = p.problems.length > 0;
+    for (const r of prepared) {
+      const { packet } = r;
+      const toKarigar = to.kind === 'karigar';
+      const newManager =
+        to.kind === 'manager' ? toId
+        : to.kind === 'karigar' ? (packet.manager_id ?? receiver.managerId ?? null)
+        : null;
+      // Handing a packet to a manager counts as accepting it, so the manager can act at once.
+      const accepted =
+        to.kind === 'manager' ? new Date()
+        : to.kind === 'karigar' ? (packet.manager_accepted_at ?? new Date())
+        : null;
+      const status = to.kind === 'karigar' ? 'with_karigar' : to.kind === 'manager' ? 'with_manager' : 'in_office';
+
       await client.query(
         `UPDATE packets
-           SET carats = $1, pieces = $2, holder_worker_id = NULL, holder_since = NULL, status = 'in_office'
-         WHERE id = $3`,
-        [p.carats, p.pieces, p.packet.id],
-      );
-      const { rows: ev } = await client.query(
-        `INSERT INTO packet_events
-           (packet_id, event_type, stage_id, worker_id, carats_before, pieces_before,
-            carats_after, pieces_after, loss_pct, alert, alert_reason, override_reason, jangad_id)
-         VALUES ($1, 'return', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-         RETURNING id`,
+            SET carats = $2, pieces = $3,
+                holder_worker_id = $4,
+                holder_since = CASE WHEN $5 THEN now() ELSE NULL END,
+                current_stage_id = COALESCE($6, current_stage_id),
+                manager_id = $7,
+                manager_accepted_at = $8,
+                status = $9
+          WHERE id = $1`,
         [
-          p.packet.id,
-          p.stage.id,
-          p.issue.worker_id,
-          p.issue.carats_before,
-          p.issue.pieces_before,
-          p.carats,
-          p.pieces,
-          p.loss,
-          alert,
-          alert ? p.problems.join('; ') : null,
-          overrideReason ?? null,
-          jangad.id,
+          packet.id, r.weight, r.pieces,
+          toKarigar ? toId : null,
+          toKarigar,
+          r.stageId,
+          newManager,
+          accepted,
+          status,
         ],
       );
-
-      // Wages: what this karigar earns for the stage, at the rate in force now.
-      const earning = await recordEarning(client, {
-        eventId: ev[0].id,
-        workerId: p.issue.worker_id,
-        stageId: p.stage.id,
-        carats: p.carats,
-        pieces: Number(p.pieces),
-        code: p.packet.code,
-      });
-      if (earning.missingRate) missingRates.push(`${p.packet.code} (${p.stage.name})`);
+      await client.query(
+        `INSERT INTO handovers
+           (batch_no, packet_id, from_kind, from_id, to_kind, to_id, stage_id, carats, pieces,
+            loss_pct, alert, alert_reason, override_reason, note, actor)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+        [
+          batchNo, packet.id, r.from.kind, r.from.id, to.kind, toId, r.stageId, r.weight, r.pieces,
+          r.lossPct, r.alert, r.alerts.length ? r.alerts.join('; ') : null,
+          overrideReason ?? null, note ?? null, user.username,
+        ],
+      );
     }
+
     await audit(client, {
-      action: 'jangad.return',
-      entity: 'jangad',
-      entityId: jangad.jangad_no,
+      action: 'handover',
+      entity: 'batch',
+      entityId: batchNo,
       details: {
-        stage: prepared[0].stage.name,
-        codes: prepared.map((p) => p.packet.code),
+        to: to.kind === 'office' ? 'office' : `${to.kind} ${receiver.name}`,
+        codes: prepared.map((r) => r.code),
         alerts,
         override_reason: overrideReason ?? null,
-        missing_rates: missingRates,
       },
+      actor: user.username,
     });
-    return { jangad, count: prepared.length, alerts, missing_rates: missingRates };
+    return { batch_no: batchNo, count: prepared.length, alerts, to: to.kind === 'office' ? 'Office' : receiver.name };
   });
 }

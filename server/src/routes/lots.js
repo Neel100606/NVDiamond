@@ -7,11 +7,13 @@ const router = Router();
 
 // Register an incoming rough lot (kapan).
 router.post('/', async (req, res) => {
-  const { supplier, purchase_date, total_carats, piece_count, purchase_rate, notes } = req.body ?? {};
+  const { supplier_id, purchase_date, total_carats, piece_count, notes } = req.body ?? {};
 
-  if (!supplier || typeof supplier !== 'string') {
-    return res.status(400).json({ error: 'supplier is required' });
+  const { rows: sup } = await pool.query('SELECT name FROM suppliers WHERE id = $1', [Number(supplier_id)]);
+  if (!sup[0]) {
+    return res.status(400).json({ error: 'pick a supplier (add one under Suppliers first)' });
   }
+  const supplier = sup[0].name;
   if (!(Number(total_carats) > 0)) {
     return res.status(400).json({ error: 'total_carats must be greater than 0' });
   }
@@ -20,10 +22,10 @@ router.post('/', async (req, res) => {
   }
 
   const { rows } = await pool.query(
-    `INSERT INTO lots (supplier, purchase_date, total_carats, piece_count, purchase_rate, notes)
-     VALUES ($1, COALESCE($2::date, CURRENT_DATE), $3, $4, $5, $6)
+    `INSERT INTO lots (supplier, supplier_id, purchase_date, total_carats, piece_count, notes)
+     VALUES ($1, $2, COALESCE($3::date, CURRENT_DATE), $4, $5, $6)
      RETURNING *`,
-    [supplier, purchase_date ?? null, total_carats, piece_count, purchase_rate ?? null, notes ?? null],
+    [supplier, Number(supplier_id), purchase_date ?? null, total_carats, piece_count, notes ?? null],
   );
   await audit(null, { action: 'lot.create', entity: 'lot', entityId: rows[0].id, details: { supplier, total_carats, piece_count } });
   res.status(201).json(rows[0]);
@@ -32,7 +34,7 @@ router.post('/', async (req, res) => {
 // List lots with how many carats have already been split into packets.
 router.get('/', async (_req, res) => {
   const { rows } = await pool.query(`
-    SELECT l.*,
+    SELECT l.id, l.supplier, l.supplier_id, l.purchase_date, l.total_carats, l.piece_count, l.notes, l.created_at,
            COALESCE(SUM(p.carats), 0) AS allocated_carats,
            COUNT(p.id)                AS packet_count
     FROM lots l

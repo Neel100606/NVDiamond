@@ -70,11 +70,14 @@ export async function authenticate(req, res, next) {
 // Owner-only areas. Everything else under /api needs a login, but managers can use it too.
 // Matching: method (optional), path prefix, and optional path suffix.
 const OWNER_ONLY = [
-  { prefix: '/api/lots' },                        // purchase rates and lot costs
-  { prefix: '/api/dashboard' },                   // profit, value, and yield
+  { prefix: '/api/lots' },                        // adding lots from suppliers
+  { prefix: '/api/suppliers' },                   // adding suppliers
+  { prefix: '/api/dashboard' },                   // stock and progress overview
   { prefix: '/api/audit' },
-  { prefix: '/api/wages' },                       // pay, advances, deductions
   { prefix: '/api/users' },
+  { method: 'PATCH', suffix: '/details' },        // typing packet details
+  { method: 'POST', suffix: '/remove' },          // removing a packet
+  { method: 'POST', suffix: '/sent-out' },        // sending a packet out
   { prefix: '/api/assignments' },                 // giving packets to a manager
   { method: 'PATCH', prefix: '/api/workers' },    // giving a karigar to a manager
   { method: 'POST', prefix: '/api/workers' },     // adding karigars

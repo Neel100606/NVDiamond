@@ -5,10 +5,9 @@ import LoginPage from './pages/LoginPage.jsx';
 import LotsPage from './pages/LotsPage.jsx';
 import ScanPage from './pages/ScanPage.jsx';
 import LabelsPage from './pages/LabelsPage.jsx';
-import MovementsPage from './pages/MovementsPage.jsx';
+import HandoverPage from './pages/HandoverPage.jsx';
 import TeamPage from './pages/TeamPage.jsx';
-import JangadPage from './pages/JangadPage.jsx';
-import PayrollPage from './pages/PayrollPage.jsx';
+import SuppliersPage from './pages/SuppliersPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import AuditPage from './pages/AuditPage.jsx';
 import PasswordPage from './pages/PasswordPage.jsx';
@@ -43,14 +42,13 @@ export default function App() {
         <strong>NVDiamond</strong>
         <nav>
           {owner && <NavLink to="/" end>Dashboard</NavLink>}
+          {owner && <NavLink to="/suppliers">Suppliers</NavLink>}
           {owner && <NavLink to="/lots">Lots &amp; packets</NavLink>}
-          <NavLink to="/movements">Issue / return</NavLink>
-          <NavLink to="/jangads">Jangad slips</NavLink>
-          {owner && <NavLink to="/payroll">Payroll</NavLink>}
-          {owner && <NavLink to="/team">Team &amp; limits</NavLink>}
-          {owner && <NavLink to="/audit">Audit</NavLink>}
           {owner && <NavLink to="/labels">Print labels</NavLink>}
-          <NavLink to="/scan">Scan</NavLink>
+          <NavLink to="/scan">Find packet</NavLink>
+          <NavLink to="/handover">Hand over</NavLink>
+          {owner && <NavLink to="/team">People</NavLink>}
+          {owner && <NavLink to="/audit">Audit</NavLink>}
         </nav>
         <span className="who">
           <NavLink to="/password">{user.username} ({user.role})</NavLink>
@@ -61,15 +59,15 @@ export default function App() {
         <Routes>
           <Route path="/" element={ownerOnly(<DashboardPage />)} />
           <Route path="/lots" element={ownerOnly(<LotsPage />)} />
-          <Route path="/movements" element={<MovementsPage user={user} />} />
-          <Route path="/jangads" element={<JangadPage />} />
-          <Route path="/payroll" element={ownerOnly(<PayrollPage />)} />
+          <Route path="/handover" element={<HandoverPage user={user} />} />
+          <Route path="/movements" element={<Navigate to="/handover" replace />} />
+          <Route path="/suppliers" element={ownerOnly(<SuppliersPage />)} />
           <Route path="/team" element={ownerOnly(<TeamPage />)} />
           <Route path="/audit" element={ownerOnly(<AuditPage />)} />
           <Route path="/labels" element={ownerOnly(<LabelsPage />)} />
-          <Route path="/scan" element={<ScanPage />} />
+          <Route path="/scan" element={<ScanPage user={user} />} />
           <Route path="/password" element={<PasswordPage />} />
-          <Route path="*" element={<Navigate to="/movements" replace />} />
+          <Route path="*" element={<Navigate to="/handover" replace />} />
         </Routes>
       </main>
     </>

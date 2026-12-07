@@ -11,8 +11,7 @@ router.get('/', async (_req, res) => {
   const [lots, status, byKarigar, overdue, byStage, turnaround, lastStage] = await Promise.all([
     pool.query(`
       SELECT COUNT(*) AS lot_count,
-             COALESCE(SUM(total_carats), 0) AS rough_carats,
-             COALESCE(SUM(total_carats * COALESCE(purchase_rate, 0)), 0) AS rough_cost
+             COALESCE(SUM(total_carats), 0) AS rough_carats
         FROM lots`),
     pool.query(`
       SELECT
@@ -21,19 +20,17 @@ router.get('/', async (_req, res) => {
         COUNT(*) FILTER (WHERE polished_at IS NOT NULL) AS polished,
         COALESCE(SUM(carats) FILTER (WHERE polished_at IS NOT NULL), 0) AS polished_carats
         FROM packets`),
-    // WIP value: carats out with each karigar, valued at the lot's purchase rate.
+    // Carats out with each karigar.
     pool.query(`
       SELECT w.id, w.name,
              COUNT(p.id) AS packets,
              COALESCE(SUM(p.carats), 0) AS carats,
-             COALESCE(SUM(p.carats * COALESCE(l.purchase_rate, 0)), 0) AS wip_value,
              COUNT(p.id) FILTER (
                WHERE s.expected_days IS NOT NULL
                  AND p.holder_since < now() - make_interval(days => s.expected_days)
              ) AS overdue
         FROM workers w
         LEFT JOIN packets p ON p.holder_worker_id = w.id
-        LEFT JOIN lots l ON l.id = p.lot_id
         LEFT JOIN stages s ON s.id = p.current_stage_id
        WHERE w.active
        GROUP BY w.id, w.name
@@ -56,19 +53,20 @@ router.get('/', async (_req, res) => {
         FROM stages s
         LEFT JOIN packets p ON p.current_stage_id = s.id AND p.polished_at IS NULL
        GROUP BY s.id ORDER BY s.position`),
-    // Average days from issue to return, per karigar.
+    // Average days a karigar kept a packet: from receiving it to handing it back.
     pool.query(`
       SELECT w.name,
              ROUND(AVG(EXTRACT(EPOCH FROM (r.created_at - i.created_at)) / 86400)::numeric, 1) AS avg_days,
              COUNT(*) AS returns
-        FROM packet_events r
+        FROM handovers r
         JOIN LATERAL (
-          SELECT created_at FROM packet_events i
-           WHERE i.packet_id = r.packet_id AND i.event_type = 'issue' AND i.created_at <= r.created_at
+          SELECT created_at FROM handovers i
+           WHERE i.packet_id = r.packet_id AND i.to_kind = 'karigar' AND i.to_id = r.from_id
+             AND (i.created_at, i.id) < (r.created_at, r.id)
            ORDER BY i.created_at DESC, i.id DESC LIMIT 1
         ) i ON true
-        JOIN workers w ON w.id = r.worker_id
-       WHERE r.event_type = 'return'
+        JOIN workers w ON w.id = r.from_id
+       WHERE r.from_kind = 'karigar'
        GROUP BY w.name
        ORDER BY w.name`),
     pool.query('SELECT id, name FROM stages ORDER BY position DESC LIMIT 1'),
@@ -80,7 +78,6 @@ router.get('/', async (_req, res) => {
     rough: {
       lots: Number(lots.rows[0].lot_count),
       carats: round2(roughCarats),
-      cost: round2(Number(lots.rows[0].rough_cost)),
     },
     packets: {
       in_office: Number(status.rows[0].in_office),
@@ -98,7 +95,6 @@ router.get('/', async (_req, res) => {
       name: r.name,
       packets: Number(r.packets),
       carats: round2(Number(r.carats)),
-      wip_value: round2(Number(r.wip_value)),
       overdue: Number(r.overdue),
     })),
     overdue: overdue.rows.map((r) => ({

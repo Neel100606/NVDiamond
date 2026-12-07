@@ -30,7 +30,7 @@ export default function LoginPage({ onLogin }) {
         <label>Password<input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-        <p className="hint">Karigars do not sign in here. They confirm with their PIN at the station.</p>
+        <p className="hint">Karigars do not sign in here. The admin or manager records what they receive.</p>
       </form>
     </div>
   );

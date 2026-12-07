@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
-import { hashPin } from '../pin.js';
 import { audit } from '../audit.js';
 import { isManager } from '../scope.js';
 
@@ -22,17 +21,15 @@ router.get('/', async (req, res) => {
   res.json(rows);
 });
 
-// Add a karigar. PIN must be 4 to 8 digits. The owner can assign a manager at the same time.
+// Add a karigar. No PIN: handovers are recorded by the admin or manager.
+// The owner can assign a manager at the same time.
 router.post('/', async (req, res) => {
-  const { name, grade, pin, manager_id } = req.body ?? {};
+  const { name, grade, manager_id } = req.body ?? {};
   if (!name || typeof name !== 'string') return res.status(400).json({ error: 'name is required' });
-  if (!/^\d{4,8}$/.test(String(pin ?? ''))) {
-    return res.status(400).json({ error: 'PIN must be 4 to 8 digits' });
-  }
   const { rows } = await pool.query(
-    `INSERT INTO workers (name, grade, pin_hash, manager_id) VALUES ($1, $2, $3, $4)
+    `INSERT INTO workers (name, grade, manager_id) VALUES ($1, $2, $3)
      RETURNING id, name, grade, active, manager_id, created_at`,
-    [name, grade ?? null, hashPin(pin), manager_id ?? null],
+    [name.trim(), grade ?? null, manager_id ?? null],
   );
   await audit(null, { action: 'worker.create', entity: 'worker', entityId: rows[0].id, details: { name, grade: grade ?? null } });
   res.status(201).json(rows[0]);

@@ -1,9 +1,8 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { barcodeSvg, isValidPacketCode } from '../barcode.js';
-import { issueBatch, returnBatch } from '../movements.js';
 import { audit } from '../audit.js';
-import { checkPackets, checkWorker, isManager } from '../scope.js';
+import { isManager } from '../scope.js';
 
 const router = Router();
 
@@ -30,6 +29,8 @@ router.get('/', async (req, res) => {
   const where = [];
   const params = [];
   if (req.query.unlabeled === '1') where.push('p.label_printed_at IS NULL');
+  // Packets that left the workplace are history only: hidden unless asked for.
+  if (req.query.include !== 'all') where.push(`p.status NOT IN ('sent_out', 'removed')`);
   if (isManager(req)) {
     params.push(req.user.id);
     where.push(`p.manager_id = $${params.length}`);
@@ -84,60 +85,76 @@ router.post('/by-code/:code/accept', async (req, res) => {
   res.json({ ok: true, code });
 });
 
-// Full history of a packet: every issue and return, oldest first.
+// Admin types the details the barcode does not carry (shape, colour, clarity, note).
+router.patch('/by-code/:code/details', async (req, res) => {
+  const code = req.params.code.toUpperCase();
+  if (!isValidPacketCode(code)) return res.status(400).json({ error: 'not a valid packet code' });
+  const clean = (v) => (v == null ? null : String(v).trim() || null);
+  const d = req.body ?? {};
+  const { rows } = await pool.query(
+    `UPDATE packets SET shape = $2, colour = $3, clarity = $4, packet_note = $5
+      WHERE code = $1 RETURNING *`,
+    [code, clean(d.shape), clean(d.colour), clean(d.clarity), clean(d.packet_note)],
+  );
+  if (!rows[0]) return res.status(404).json({ error: 'packet not found' });
+  await audit(null, { action: 'packet.details', entity: 'packet', entityId: code });
+  res.json(rows[0]);
+});
+
+// Remove a packet from the workplace, with a reason. Only when it is in the office.
+router.post('/by-code/:code/remove', async (req, res) => {
+  const code = req.params.code.toUpperCase();
+  if (!isValidPacketCode(code)) return res.status(400).json({ error: 'not a valid packet code' });
+  const reason = String(req.body?.reason ?? '').trim();
+  if (!reason) return res.status(400).json({ error: 'a reason is required to remove a packet' });
+  const { rows } = await pool.query(
+    `UPDATE packets SET status = 'removed', removed_at = now(), removed_reason = $2
+      WHERE code = $1 AND holder_worker_id IS NULL AND status NOT IN ('sent_out', 'removed')
+      RETURNING code`,
+    [code, reason],
+  );
+  if (!rows[0]) return res.status(409).json({ error: `${code} is with a karigar or has already left; return it first` });
+  await audit(null, { action: 'packet.remove', entity: 'packet', entityId: code, details: { reason } });
+  res.json({ ok: true });
+});
+
+// Send a finished packet out of the workplace. Only when it is in the office.
+router.post('/by-code/:code/sent-out', async (req, res) => {
+  const code = req.params.code.toUpperCase();
+  if (!isValidPacketCode(code)) return res.status(400).json({ error: 'not a valid packet code' });
+  const { rows } = await pool.query(
+    `UPDATE packets SET status = 'sent_out', sent_out_at = now()
+      WHERE code = $1 AND holder_worker_id IS NULL AND status NOT IN ('sent_out', 'removed')
+      RETURNING code`,
+    [code],
+  );
+  if (!rows[0]) return res.status(409).json({ error: `${code} is with a karigar or has already left; return it first` });
+  await audit(null, { action: 'packet.sent_out', entity: 'packet', entityId: code });
+  res.json({ ok: true });
+});
+
+// Lifeline of a packet: every handover, oldest first. A manager sees it only for their own packets.
 router.get('/by-code/:code/history', async (req, res) => {
   const code = req.params.code.toUpperCase();
   if (!isValidPacketCode(code)) return res.status(400).json({ error: 'not a valid packet code' });
   const { rows: owner } = await pool.query('SELECT manager_id FROM packets WHERE code = $1', [code]);
   if (!owner[0] || !hideForManager(req, owner[0])) return res.status(404).json({ error: 'packet not found' });
   const { rows } = await pool.query(
-    `SELECT e.*, s.name AS stage_name, w.name AS worker_name
-       FROM packet_events e
-       JOIN packets p ON p.id = e.packet_id
-       JOIN stages s ON s.id = e.stage_id
-       JOIN workers w ON w.id = e.worker_id
+    `SELECT h.*, s.name AS stage_name,
+            COALESCE(fw.name, fu.username, 'Office') AS from_name,
+            COALESCE(tw.name, tu.username, 'Office') AS to_name
+       FROM handovers h
+       JOIN packets p ON p.id = h.packet_id
+       LEFT JOIN stages s ON s.id = h.stage_id
+       LEFT JOIN workers fw ON h.from_kind = 'karigar' AND fw.id = h.from_id
+       LEFT JOIN users fu ON h.from_kind = 'manager' AND fu.id = h.from_id
+       LEFT JOIN workers tw ON h.to_kind = 'karigar' AND tw.id = h.to_id
+       LEFT JOIN users tu ON h.to_kind = 'manager' AND tu.id = h.to_id
       WHERE p.code = $1
-      ORDER BY e.created_at, e.id`,
+      ORDER BY h.created_at, h.id`,
     [code],
   );
   res.json(rows);
-});
-
-// Issue a packet to a karigar for the next stage.
-// Body: { worker_id, pin, stage_id?, override_reason? }
-router.post('/by-code/:code/issue', async (req, res) => {
-  const code = req.params.code.toUpperCase();
-  if (!isValidPacketCode(code)) return res.status(400).json({ error: 'not a valid packet code' });
-  const { worker_id, pin, stage_id, override_reason } = req.body ?? {};
-  if (!worker_id || !pin) return res.status(400).json({ error: 'worker_id and pin are required' });
-  await checkPackets(req, [code]);
-  await checkWorker(req, Number(worker_id));
-  // A single issue is a batch of one, so it also gets its own jangad.
-  const result = await issueBatch({
-    codes: [code],
-    workerId: worker_id,
-    pin,
-    stageId: stage_id,
-    overrideReason: override_reason,
-  });
-  res.status(201).json(result);
-});
-
-// Return a packet from a karigar with the weighed carats and piece count.
-// Body: { carats, pieces, override_reason? }
-router.post('/by-code/:code/return', async (req, res) => {
-  const code = req.params.code.toUpperCase();
-  if (!isValidPacketCode(code)) return res.status(400).json({ error: 'not a valid packet code' });
-  const { carats, pieces, override_reason } = req.body ?? {};
-  if (!(Number(carats) >= 0) || !Number.isInteger(Number(pieces)) || Number(pieces) < 0) {
-    return res.status(400).json({ error: 'carats and pieces are required' });
-  }
-  await checkPackets(req, [code]);
-  const result = await returnBatch({
-    items: [{ code, carats: Number(carats), pieces: Number(pieces) }],
-    overrideReason: override_reason,
-  });
-  res.status(201).json(result);
 });
 
 export default router;

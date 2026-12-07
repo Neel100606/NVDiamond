@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 
-const money = (n) => `Rs ${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 const ct = (n) => `${Number(n).toFixed(3)} ct`;
 
 // Owner dashboard: stock, work in progress, overdue packets, turnaround, yield,
@@ -38,7 +37,7 @@ export default function DashboardPage() {
     <div className="grid-2">
       <section className="card wide">
         <div className="kpis">
-          <div className="kpi"><span>Rough bought</span><strong>{ct(d.rough.carats)}</strong><small>{d.rough.lots} lot(s) · {money(d.rough.cost)}</small></div>
+          <div className="kpi"><span>Rough bought</span><strong>{ct(d.rough.carats)}</strong><small>{d.rough.lots} lot(s)</small></div>
           <div className="kpi"><span>With karigars</span><strong>{d.packets.with_karigar}</strong><small>packets</small></div>
           <div className="kpi"><span>In office</span><strong>{d.packets.in_office}</strong><small>packets</small></div>
           <div className="kpi"><span>Polished</span><strong>{d.packets.polished}</strong><small>{ct(d.yield.polished_carats)}</small></div>
@@ -66,17 +65,16 @@ export default function DashboardPage() {
       <section className="card">
         <h2>Work in progress by karigar</h2>
         <table>
-          <thead><tr><th>Karigar</th><th>Packets</th><th>Carats</th><th>Value</th><th>Overdue</th></tr></thead>
+          <thead><tr><th>Karigar</th><th>Packets</th><th>Carats</th><th>Overdue</th></tr></thead>
           <tbody>
             {d.wip_by_karigar.map((w) => (
               <tr key={w.worker_id}>
-                <td>{w.name}</td><td>{w.packets}</td><td>{ct(w.carats)}</td><td>{money(w.wip_value)}</td><td>{w.overdue}</td>
+                <td>{w.name}</td><td>{w.packets}</td><td>{ct(w.carats)}</td><td>{w.overdue}</td>
               </tr>
             ))}
-            {d.wip_by_karigar.length === 0 && <tr><td colSpan="5">No karigars yet.</td></tr>}
+            {d.wip_by_karigar.length === 0 && <tr><td colSpan="4">No karigars yet.</td></tr>}
           </tbody>
         </table>
-        <p className="hint">Value = carats × the lot's purchase rate.</p>
       </section>
 
       <section className="card">

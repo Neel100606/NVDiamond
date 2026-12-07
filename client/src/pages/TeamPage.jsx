@@ -96,22 +96,31 @@ function AssignWorkersSection() {
 function AssignPacketsSection() {
   const [managers, setManagers] = useState([]);
   const [manager, setManager] = useState('');
-  const [codes, setCodes] = useState('');
+  const [available, setAvailable] = useState([]);   // packets in the office or with a manager
+  const [pick, setPick] = useState('');
+  const [chosen, setChosen] = useState([]);         // codes picked from the dropdown
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
   useEffect(() => {
     api.listUsers().then((u) => setManagers(u.filter((x) => x.role === 'manager' && x.active))).catch((e) => setErr(e.message));
+    api.listPackets().then((ps) => setAvailable(ps.filter((p) => p.status !== 'with_karigar'))).catch(() => {});
   }, []);
+
+  function addPick(code) {
+    if (code && !chosen.includes(code)) setChosen([...chosen, code]);
+    setPick('');
+  }
 
   async function give(e) {
     e.preventDefault();
     setErr(''); setMsg('');
-    const list = codes.split(/[\s,]+/).map((c) => c.trim().toUpperCase()).filter(Boolean);
+    const list = chosen;
     try {
       const r = await api.assignPackets({ codes: list, manager_id: Number(manager) });
       setMsg(`${r.assigned.length} packet(s) given to ${r.manager}. Waiting for acceptance.`);
-      setCodes('');
+      setChosen([]);
+      api.listPackets().then((ps) => setAvailable(ps.filter((p) => p.status !== 'with_karigar'))).catch(() => {});
     } catch (ex) {
       setErr(ex.message + (ex.body?.missing ? `: ${ex.body.missing.join(', ')}` : ''));
     }
@@ -125,10 +134,26 @@ function AssignPacketsSection() {
           {managers.map((m) => <option key={m.id} value={m.id}>{m.username}</option>)}
         </select>
       </label>
-      <label>Packet codes (scan or type, separated by spaces or commas)
-        <textarea required rows="3" value={codes} onChange={(e) => setCodes(e.target.value)} />
+      <label>Add a packet
+        <select value={pick} onChange={(e) => addPick(e.target.value)}>
+          <option value="">Choose a packet</option>
+          {available.filter((p) => !chosen.includes(p.code)).map((p) => (
+            <option key={p.code} value={p.code}>
+              {p.code} · {Number(p.carats).toFixed(3)} ct · {p.status === 'with_manager' ? `with ${p.manager_name}` : 'office'}
+            </option>
+          ))}
+        </select>
       </label>
-      <button type="submit">Give to manager</button>
+      {chosen.length > 0 && (
+        <ul>
+          {chosen.map((c) => (
+            <li key={c}>
+              {c} <button type="button" className="secondary" onClick={() => setChosen(chosen.filter((x) => x !== c))}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button type="submit" disabled={chosen.length === 0 || !manager}>Give {chosen.length || ''} packet(s) to manager</button>
       {msg && <p className="ok">{msg}</p>}
       {err && <p className="error">{err}</p>}
     </form>
@@ -139,13 +164,15 @@ function AssignPacketsSection() {
 export default function TeamPage() {
   const [workers, setWorkers] = useState([]);
   const [stages, setStages] = useState([]);
-  const [worker, setWorker] = useState({ name: '', grade: '', pin: '' });
+  const [worker, setWorker] = useState({ name: '', grade: '', manager_id: '' });
+  const [managers, setManagers] = useState([]);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
   const load = () => {
     api.listWorkers().then(setWorkers).catch((e) => setError(e.message));
     api.listStages().then(setStages).catch((e) => setError(e.message));
+    api.listUsers().then((us) => setManagers(us.filter((u) => u.role === 'manager' && u.active))).catch(() => {});
   };
   useEffect(load, []);
 
@@ -153,9 +180,13 @@ export default function TeamPage() {
     e.preventDefault();
     setError(''); setMessage('');
     try {
-      const w = await api.createWorker(worker);
+      const w = await api.createWorker({
+        name: worker.name.trim(),
+        grade: worker.grade || null,
+        manager_id: worker.manager_id ? Number(worker.manager_id) : null,
+      });
       setMessage(`${w.name} added.`);
-      setWorker({ name: '', grade: '', pin: '' });
+      setWorker({ name: '', grade: '', manager_id: '' });
       load();
     } catch (err) {
       setError(err.message);
@@ -182,8 +213,18 @@ export default function TeamPage() {
         <h2>Add a karigar</h2>
         <form onSubmit={addWorker} className="form">
           <label>Name<input required value={worker.name} onChange={(e) => setWorker({ ...worker, name: e.target.value })} /></label>
-          <label>Grade (A to D)<input value={worker.grade} onChange={(e) => setWorker({ ...worker, grade: e.target.value })} /></label>
-          <label>PIN (4 to 8 digits)<input required type="password" inputMode="numeric" pattern="\d{4,8}" value={worker.pin} onChange={(e) => setWorker({ ...worker, pin: e.target.value })} /></label>
+          <label>Grade
+            <select value={worker.grade} onChange={(e) => setWorker({ ...worker, grade: e.target.value })}>
+              <option value="">No grade</option>
+              {['A', 'B', 'C', 'D'].map((g) => <option key={g} value={g}>{g}</option>)}
+            </select>
+          </label>
+          <label>Manager
+            <select value={worker.manager_id} onChange={(e) => setWorker({ ...worker, manager_id: e.target.value })}>
+              <option value="">Not yet</option>
+              {managers.map((m) => <option key={m.id} value={m.id}>{m.username}</option>)}
+            </select>
+          </label>
           <button type="submit">Add karigar</button>
         </form>
         <h2 style={{ marginTop: 24 }}>Karigars</h2>
@@ -224,7 +265,7 @@ export default function TeamPage() {
 
       <section className="card">
         <h2>Give packets to a manager</h2>
-        <p className="hint">The manager must accept each packet before issuing or returning it.</p>
+        <p className="hint">A packet given this way waits until the manager confirms it. Handing a packet over on the Hand over page does not need this.</p>
         <AssignPacketsSection />
       </section>
 

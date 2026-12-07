@@ -29,22 +29,19 @@ export const api = {
   markLabelPrinted: (code) =>
     request(`/packets/by-code/${encodeURIComponent(code)}/label-printed`, { method: 'POST' }),
   packetHistory: (code) => request(`/packets/by-code/${encodeURIComponent(code)}/history`),
-  issuePacket: (code, body) =>
-    request(`/packets/by-code/${encodeURIComponent(code)}/issue`, { method: 'POST', body: JSON.stringify(body) }),
-  returnPacket: (code, body) =>
-    request(`/packets/by-code/${encodeURIComponent(code)}/return`, { method: 'POST', body: JSON.stringify(body) }),
+  handOver: (body) => request('/handovers', { method: 'POST', body: JSON.stringify(body) }),
+  handoverReceivers: () => request('/handovers/receivers'),
+  handoverSlip: (no) => request(`/handovers/batch/${encodeURIComponent(no)}`),
   listStages: () => request('/stages'),
   updateStage: (id, body) => request(`/stages/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
-  listJangads: () => request('/jangads'),
-  getJangad: (no) => request(`/jangads/${encodeURIComponent(no)}`),
-  issueJangad: (body) => request('/jangads/issue', { method: 'POST', body: JSON.stringify(body) }),
-  returnJangad: (body) => request('/jangads/return', { method: 'POST', body: JSON.stringify(body) }),
-  listRates: () => request('/wages/rates'),
-  createRate: (body) => request('/wages/rates', { method: 'POST', body: JSON.stringify(body) }),
-  payroll: (month) => request(`/wages/payroll?month=${encodeURIComponent(month)}`),
-  payslip: (workerId, month) => request(`/wages/payroll/${workerId}?month=${encodeURIComponent(month)}`),
-  addAdvance: (body) => request('/wages/advances', { method: 'POST', body: JSON.stringify(body) }),
-  addDeduction: (body) => request('/wages/deductions', { method: 'POST', body: JSON.stringify(body) }),
+  listSuppliers: () => request('/suppliers'),
+  addSupplier: (body) => request('/suppliers', { method: 'POST', body: JSON.stringify(body) }),
+  savePacketDetails: (code, body) =>
+    request(`/packets/by-code/${encodeURIComponent(code)}/details`, { method: 'PATCH', body: JSON.stringify(body) }),
+  removePacket: (code, reason) =>
+    request(`/packets/by-code/${encodeURIComponent(code)}/remove`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  sentOutPacket: (code) =>
+    request(`/packets/by-code/${encodeURIComponent(code)}/sent-out`, { method: 'POST' }),
   me: () => request('/auth/me'),
   login: (username, password) =>
     request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
@@ -56,6 +53,7 @@ export const api = {
   acceptPacket: (code) => request(`/packets/by-code/${encodeURIComponent(code)}/accept`, { method: 'POST' }),
   assignWorker: (id, manager_id) => request(`/workers/${id}`, { method: 'PATCH', body: JSON.stringify({ manager_id }) }),
   dashboard: () => request('/dashboard'),
+  packetsAll: () => request('/packets?include=all'),
   polish: (code) => request(`/dashboard/polish/${encodeURIComponent(code)}`, { method: 'POST' }),
   audit: ({ action } = {}) => request(`/audit?limit=300${action ? `&action=${encodeURIComponent(action)}` : ''}`),
   listWorkers: () => request('/workers'),
