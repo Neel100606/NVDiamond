@@ -19,6 +19,13 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eceef3; }
 button.secondary { background: #e6eaf2; color: #1d2330; }
 .totals { font-size: 16px; margin-top: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.kpi { background: #f4f5f7; border-radius: 8px; padding: 14px; display: grid; gap: 4px; }
+.kpi span { font-size: 13px; color: #5b6476; }
+.kpi strong { font-size: 22px; }
+.kpi small { color: #5b6476; }
+.wide-page { max-width: 1100px; }
+.details-cell { font-size: 13px; color: #3c4658; }
 h3 { font-size: 15px; margin: 18px 0 8px; }
 tfoot th { text-align: left; padding: 8px; border-top: 2px solid #c9ced9; }
 .alert { color: #b42318; }

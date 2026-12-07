@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
+import { audit } from '../audit.js';
 
 const router = Router();
 
@@ -29,6 +30,7 @@ router.patch('/:id', async (req, res) => {
     ],
   );
   if (!rows[0]) return res.status(404).json({ error: 'stage not found' });
+  await audit(null, { action: 'stage.update', entity: 'stage', entityId: rows[0].id, details: { max_loss_pct, expected_days } });
   res.json(rows[0]);
 });
 

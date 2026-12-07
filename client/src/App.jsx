@@ -6,6 +6,8 @@ import MovementsPage from './pages/MovementsPage.jsx';
 import TeamPage from './pages/TeamPage.jsx';
 import JangadPage from './pages/JangadPage.jsx';
 import PayrollPage from './pages/PayrollPage.jsx';
+import DashboardPage from './pages/DashboardPage.jsx';
+import AuditPage from './pages/AuditPage.jsx';
 
 export default function App() {
   return (
@@ -13,10 +15,12 @@ export default function App() {
       <header className="topbar">
         <strong>NVDiamond</strong>
         <nav>
-          <NavLink to="/" end>Lots &amp; packets</NavLink>
+          <NavLink to="/" end>Dashboard</NavLink>
+          <NavLink to="/lots">Lots &amp; packets</NavLink>
           <NavLink to="/movements">Issue / return</NavLink>
           <NavLink to="/jangads">Jangad slips</NavLink>
           <NavLink to="/payroll">Payroll</NavLink>
+          <NavLink to="/audit">Audit</NavLink>
           <NavLink to="/team">Team &amp; limits</NavLink>
           <NavLink to="/scan">Scan</NavLink>
           <NavLink to="/labels">Print labels</NavLink>
@@ -24,7 +28,9 @@ export default function App() {
       </header>
       <main>
         <Routes>
-          <Route path="/" element={<LotsPage />} />
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/lots" element={<LotsPage />} />
+          <Route path="/audit" element={<AuditPage />} />
           <Route path="/movements" element={<MovementsPage />} />
           <Route path="/team" element={<TeamPage />} />
           <Route path="/jangads" element={<JangadPage />} />

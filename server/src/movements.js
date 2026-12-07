@@ -5,6 +5,7 @@
 import { withTransaction } from './db.js';
 import { verifyPin } from './pin.js';
 import { recordEarning } from './wages.js';
+import { audit } from './audit.js';
 
 export class RuleError extends Error {
   constructor(status, message, extra = {}) {
@@ -112,6 +113,12 @@ export function issueBatch({ codes, workerId, pin, stageId, overrideReason }) {
         [packet.id, stage.id, worker.id, packet.carats, packet.pieces, overrideReason ?? null, jangad.id],
       );
     }
+    await audit(client, {
+      action: 'jangad.issue',
+      entity: 'jangad',
+      entityId: jangad.jangad_no,
+      details: { karigar: worker.name, stage: stage.name, codes, override_reason: overrideReason ?? null },
+    });
     return { jangad, count: packets.length };
   });
 }
@@ -224,6 +231,18 @@ export function returnBatch({ items, overrideReason }) {
       });
       if (earning.missingRate) missingRates.push(`${p.packet.code} (${p.stage.name})`);
     }
+    await audit(client, {
+      action: 'jangad.return',
+      entity: 'jangad',
+      entityId: jangad.jangad_no,
+      details: {
+        stage: prepared[0].stage.name,
+        codes: prepared.map((p) => p.packet.code),
+        alerts,
+        override_reason: overrideReason ?? null,
+        missing_rates: missingRates,
+      },
+    });
     return { jangad, count: prepared.length, alerts, missing_rates: missingRates };
   });
 }

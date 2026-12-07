@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { pool, withTransaction } from '../db.js';
 import { buildPacketCode } from '../barcode.js';
+import { audit } from '../audit.js';
 
 const router = Router();
 
@@ -24,6 +25,7 @@ router.post('/', async (req, res) => {
      RETURNING *`,
     [supplier, purchase_date ?? null, total_carats, piece_count, purchase_rate ?? null, notes ?? null],
   );
+  await audit(null, { action: 'lot.create', entity: 'lot', entityId: rows[0].id, details: { supplier, total_carats, piece_count } });
   res.status(201).json(rows[0]);
 });
 
@@ -89,6 +91,12 @@ router.post('/:id/packets', async (req, res) => {
         out.push(rows[0]);
       }
     }
+    await audit(client, {
+      action: 'packet.create',
+      entity: 'lot',
+      entityId: lotId,
+      details: { codes: out.map((p) => p.code) },
+    });
     return { packets: out };
   });
 

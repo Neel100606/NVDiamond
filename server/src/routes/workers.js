@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { hashPin } from '../pin.js';
+import { audit } from '../audit.js';
 
 const router = Router();
 
@@ -23,6 +24,7 @@ router.post('/', async (req, res) => {
     'INSERT INTO workers (name, grade, pin_hash) VALUES ($1, $2, $3) RETURNING id, name, grade, active, created_at',
     [name, grade ?? null, hashPin(pin)],
   );
+  await audit(null, { action: 'worker.create', entity: 'worker', entityId: rows[0].id, details: { name, grade: grade ?? null } });
   res.status(201).json(rows[0]);
 });
 

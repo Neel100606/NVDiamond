@@ -6,6 +6,8 @@ import stagesRouter from './routes/stages.js';
 import workersRouter from './routes/workers.js';
 import jangadsRouter from './routes/jangads.js';
 import wagesRouter from './routes/wages.js';
+import dashboardRouter from './routes/dashboard.js';
+import auditRouter from './routes/audit.js';
 import { RuleError } from './movements.js';
 
 const app = express();
@@ -19,6 +21,8 @@ app.use('/api/stages', stagesRouter);
 app.use('/api/workers', workersRouter);
 app.use('/api/jangads', jangadsRouter);
 app.use('/api/wages', wagesRouter);
+app.use('/api/dashboard', dashboardRouter);
+app.use('/api/audit', auditRouter);
 
 // Business-rule failures (wrong state, wrong PIN, loss alert) return their own status and message.
 // Anything else is a server error.

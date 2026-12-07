@@ -40,6 +40,9 @@ export const api = {
   payslip: (workerId, month) => request(`/wages/payroll/${workerId}?month=${encodeURIComponent(month)}`),
   addAdvance: (body) => request('/wages/advances', { method: 'POST', body: JSON.stringify(body) }),
   addDeduction: (body) => request('/wages/deductions', { method: 'POST', body: JSON.stringify(body) }),
+  dashboard: () => request('/dashboard'),
+  polish: (code) => request(`/dashboard/polish/${encodeURIComponent(code)}`, { method: 'POST' }),
+  audit: ({ action } = {}) => request(`/audit?limit=300${action ? `&action=${encodeURIComponent(action)}` : ''}`),
   listWorkers: () => request('/workers'),
   createWorker: (body) => request('/workers', { method: 'POST', body: JSON.stringify(body) }),
 };

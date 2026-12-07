@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { currentMonth, monthOf } from '../wages.js';
+import { audit } from '../audit.js';
 
 const router = Router();
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -33,6 +34,7 @@ router.post('/rates', async (req, res) => {
      RETURNING *`,
     [stage_id, basis, min, max, rate, effective_from ?? null],
   );
+  await audit(null, { action: 'rate.create', entity: 'wage_rate', entityId: rows[0].id, details: { stage_id, basis, rate, min, max } });
   res.status(201).json(rows[0]);
 });
 
@@ -49,6 +51,7 @@ router.post('/advances', async (req, res) => {
      VALUES ($1, $2, $3, $4, $5) RETURNING *`,
     [worker_id, amount, note ?? null, on, monthOf(on)],
   );
+  await audit(null, { action: 'advance.create', entity: 'worker', entityId: worker_id, details: { amount, note: note ?? null } });
   res.status(201).json(rows[0]);
 });
 
@@ -64,6 +67,7 @@ router.post('/deductions', async (req, res) => {
      VALUES ($1, $2, $3, $4, $5) RETURNING *`,
     [worker_id, amount, reason, on, monthOf(on)],
   );
+  await audit(null, { action: 'deduction.create', entity: 'worker', entityId: worker_id, details: { amount, reason } });
   res.status(201).json(rows[0]);
 });
 

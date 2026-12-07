@@ -318,12 +318,56 @@ I ran the flow with curl against packet `NV0000018` (2.5 ct):
 - **Carry-forward of a negative balance** into the next month.
 - **Showing `missing_rates`** on the jangad page. The API returns it, but the page does not display it yet.
 
-## What is not built yet (next phases)
+## Step 32 – Phase 5 design: dashboards, audit trail, polish approval
 
-- Login and roles (Owner, Manager, Worker). Right now anyone with the URL can use the app.
-- Overdue alerts using `expected_days` (the field is stored, but nothing reads it yet).
-- Dashboards and audit reports (Phase 5).
-- Packet splitting and merging (lineage tree).
+- **Dashboard (owner):** rough stock, packets with karigars and in the office, polished stock, yield, work in progress per karigar, overdue packets, packets at each stage, and average turnaround per karigar.
+- **Work in progress value:** carats × the lot's purchase rate. This is a valuation estimate, not an accounting figure.
+- **Overdue:** a packet is overdue when it has been with a karigar longer than its stage's `expected_days`. This closes the gap left in Phase 2, where the field was stored but not used.
+- **Turnaround:** average days from each issue to its matching return, per karigar.
+- **Yield:** polished carats ÷ all rough carats bought, as a percentage. It is only meaningful once the owner has approved some packets as polished.
+- **Polish approval:** the owner scans a packet that has passed the final stage and is in the office. The packet is then marked as polished stock.
+- **Audit trail:** one row for each lot, packet batch, karigar, stage-limit change, rate, advance, deduction, jangad issue and return, and polish approval.
+- **Actor:** every row says `system`, because there is no login yet. Real user names come with the login work.
+
+## Step 33 – Migration 005
+
+- **File:** `server/migrations/005_audit_and_polish.sql`
+- **Adds:** an `audit_log` table (action, entity, entity id, details as JSON, actor, time), and a `polished_at` column on `packets`.
+- **Command:** `node src/migrate.js` → `applied 005_audit_and_polish.sql`.
+
+## Step 34 – Audit helper and audit calls
+
+- **File:** `server/src/audit.js` (new). `audit(client, {...})` writes one row. When it is given a transaction client, the row is saved or rolled back with the change it records.
+- **Where it is called:** lot create and packet create (`routes/lots.js`), karigar create (`routes/workers.js`), stage-limit update (`routes/stages.js`), rate, advance and deduction (`routes/wages.js`), jangad issue and return (`movements.js`, inside the same transaction).
+- **Not yet logged:** label printing and the single-packet lookups. Lookups are not changes, so they are not logged.
+
+## Step 35 – Dashboard and polish API
+
+- **File:** `server/src/routes/dashboard.js`
+- **Endpoints:**
+  - `GET /api/dashboard` – one call with every number on the page. The queries run in parallel with `Promise.all`.
+  - `POST /api/dashboard/polish/:code` – approve a finished packet. It is refused (409) unless the packet is at the final stage, in the office, and not already polished. The check and update happen in one `UPDATE` statement.
+- **Audit route:** `server/src/routes/audit.js` – `GET /api/audit`, newest first, with optional `action` and `entity` filters.
+
+## Step 36 – API test run
+
+- **Dashboard:** with NV0000026 out to Ramesh, the work in progress showed 2.400 ct valued at Rs 2,880 (2.4 ct × Rs 1,200 purchase rate).
+- **Polish refused:** NV0000034 was not at the final stage, so the request returned 409 with a clear message.
+- **Overdue:** I moved NV0000026's issue time back 10 days. Bruting allows 3 days, so it appeared as overdue with 10 days out. I then restored the time, and the overdue list was empty again.
+- **Polish approved:** a test packet (NV0000042, 1 ct) at the final stage was approved (200). A second approval was refused (409). Yield then showed 1 ct out of 11 ct rough, 9.09%.
+- **Audit:** the polish approval and the jangad issue both appear.
+- **Test data:** the overdue check and the polish test changed the development database directly. NV0000042 and its 1 ct lot ("Polish test") remain in it as test data.
+
+## Step 37 – Frontend: dashboard and audit pages
+
+- **Files:** `client/src/pages/DashboardPage.jsx` (new, now the home page), `client/src/pages/AuditPage.jsx` (new). The lots page moved to `/lots`.
+- **Commands:** `npx vite build` succeeded. `/` and `/audit` load in the browser with no console errors.
+
+## What is not built yet
+
+- Login and roles (Owner, Manager, Worker). Right now anyone with the URL can use the app, and the audit log cannot say who did what.
+- Jobwork bills for external units.
+- Carry-forward of a negative payroll balance.
+- Packet splitting and merging (the parent-child lineage tree).
 - Voiding and reprinting a label.
-
-<!-- Further steps are appended below as the build continues. -->
+- Jangad slip and payroll print layouts, checked on a real A4 printer.
