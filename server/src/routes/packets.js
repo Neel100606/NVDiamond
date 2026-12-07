@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { barcodeSvg, isValidPacketCode } from '../barcode.js';
-import { issuePacket, returnPacket } from '../movements.js';
+import { issueBatch, returnBatch } from '../movements.js';
 
 const router = Router();
 
@@ -75,14 +75,15 @@ router.post('/by-code/:code/issue', async (req, res) => {
   if (!isValidPacketCode(code)) return res.status(400).json({ error: 'not a valid packet code' });
   const { worker_id, pin, stage_id, override_reason } = req.body ?? {};
   if (!worker_id || !pin) return res.status(400).json({ error: 'worker_id and pin are required' });
-  const event = await issuePacket({
-    code,
+  // A single issue is a batch of one, so it also gets its own jangad.
+  const result = await issueBatch({
+    codes: [code],
     workerId: worker_id,
     pin,
     stageId: stage_id,
     overrideReason: override_reason,
   });
-  res.status(201).json(event);
+  res.status(201).json(result);
 });
 
 // Return a packet from a karigar with the weighed carats and piece count.
@@ -94,13 +95,11 @@ router.post('/by-code/:code/return', async (req, res) => {
   if (!(Number(carats) >= 0) || !Number.isInteger(Number(pieces)) || Number(pieces) < 0) {
     return res.status(400).json({ error: 'carats and pieces are required' });
   }
-  const event = await returnPacket({
-    code,
-    carats: Number(carats),
-    pieces: Number(pieces),
+  const result = await returnBatch({
+    items: [{ code, carats: Number(carats), pieces: Number(pieces) }],
     overrideReason: override_reason,
   });
-  res.status(201).json(event);
+  res.status(201).json(result);
 });
 
 export default router;

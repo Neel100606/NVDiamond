@@ -4,6 +4,7 @@ import ScanPage from './pages/ScanPage.jsx';
 import LabelsPage from './pages/LabelsPage.jsx';
 import MovementsPage from './pages/MovementsPage.jsx';
 import TeamPage from './pages/TeamPage.jsx';
+import JangadPage from './pages/JangadPage.jsx';
 
 export default function App() {
   return (
@@ -13,6 +14,7 @@ export default function App() {
         <nav>
           <NavLink to="/" end>Lots &amp; packets</NavLink>
           <NavLink to="/movements">Issue / return</NavLink>
+          <NavLink to="/jangads">Jangad slips</NavLink>
           <NavLink to="/team">Team &amp; limits</NavLink>
           <NavLink to="/scan">Scan</NavLink>
           <NavLink to="/labels">Print labels</NavLink>
@@ -23,6 +25,7 @@ export default function App() {
           <Route path="/" element={<LotsPage />} />
           <Route path="/movements" element={<MovementsPage />} />
           <Route path="/team" element={<TeamPage />} />
+          <Route path="/jangads" element={<JangadPage />} />
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/labels" element={<LabelsPage />} />
         </Routes>

@@ -1,0 +1,14 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "NVDiamond (local)",
+      "Group": "NVDiamond",
+      "Host": "db",
+      "Port": 5432,
+      "MaintenanceDB": "nvdiamond",
+      "Username": "nvdiamond",
+      "SSLMode": "prefer",
+      "PassFile": "/pgadmin4/pgpass"
+    }
+  }
+}

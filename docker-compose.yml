@@ -11,5 +11,24 @@ services:
     volumes:
       - nvdiamond_pgdata:/var/lib/postgresql/data
 
+  # Optional database viewer. Only starts with: docker compose --profile tools up -d
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: nvdiamond-pgadmin
+    profiles: ["tools"]
+    depends_on:
+      - db
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:?set PGADMIN_EMAIL in .env}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?set PGADMIN_PASSWORD in .env}
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_SERVER_JSON_FILE: /pgadmin4/servers.json
+    ports:
+      - "5050:80"
+    volumes:
+      - ./tools/pgadmin/servers.json:/pgadmin4/servers.json:ro
+      - nvdiamond_pgadmin:/var/lib/pgadmin
+
 volumes:
   nvdiamond_pgdata:
+  nvdiamond_pgadmin:

@@ -30,6 +30,10 @@ export const api = {
     request(`/packets/by-code/${encodeURIComponent(code)}/return`, { method: 'POST', body: JSON.stringify(body) }),
   listStages: () => request('/stages'),
   updateStage: (id, body) => request(`/stages/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  listJangads: () => request('/jangads'),
+  getJangad: (no) => request(`/jangads/${encodeURIComponent(no)}`),
+  issueJangad: (body) => request('/jangads/issue', { method: 'POST', body: JSON.stringify(body) }),
+  returnJangad: (body) => request('/jangads/return', { method: 'POST', body: JSON.stringify(body) }),
   listWorkers: () => request('/workers'),
   createWorker: (body) => request('/workers', { method: 'POST', body: JSON.stringify(body) }),
 };

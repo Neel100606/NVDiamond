@@ -206,11 +206,64 @@ I ran the flow with curl against packet `NV0000018` (2.5 ct):
   - `client/src/api.js`, `client/src/App.jsx`, `client/src/styles.css` – new API calls, navigation, and styles.
 - **Commands:** `npx vite build` succeeded. `/movements` and `/team` load in the browser with no console errors.
 
+## Step 20 – Phase 3 design: jangad slips
+
+- **What a jangad is:** the numbered transfer slip (e.g. `JG-000003`) that goes with packets when they move between the office and a karigar. One jangad = one batch of packets moved together, in one direction, at one stage.
+- **Rules decided:**
+  - Every packet in a jangad goes to the same stage. Mixed stages must be split into two jangads.
+  - A return jangad must come from one karigar.
+  - A batch is all-or-nothing: if one packet fails a rule, nothing in the batch moves.
+  - A single-packet issue or return is now a batch of one, so it also gets a jangad.
+
+## Step 21 – Migration 003
+
+- **File:** `server/migrations/003_jangads.sql`
+- **Adds:** a `jangads` table, a `jangad_no_seq` sequence for the printed numbers, and a `jangad_id` column on `packet_events`, so every event points to its slip.
+- **Command:** `node src/migrate.js` → `applied 003_jangads.sql`.
+
+## Step 22 – Refactor movements into batches
+
+- **File:** `server/src/movements.js` (rewritten)
+- **Change:** `issuePacket` and `returnPacket` became `issueBatch` and `returnBatch`. Each takes a list of packets and runs in one transaction. Each packet is locked with `SELECT … FOR UPDATE` before it is checked.
+- **Why:** The old one-packet functions could not produce one slip for many packets. A batch is the same logic run in a loop inside one transaction.
+- **Routes updated:** `server/src/routes/packets.js` now calls the batch functions with a single packet.
+
+## Step 23 – Jangad routes
+
+- **File:** `server/src/routes/jangads.js`, mounted in `server/src/index.js`
+- **Endpoints:**
+  - `GET /api/jangads` – recent jangads
+  - `GET /api/jangads/:no` – one jangad with its packets (the printable slip)
+  - `POST /api/jangads/issue` – body: `codes`, `worker_id`, `pin`, optional `stage_id` and `override_reason`
+  - `POST /api/jangads/return` – body: `items` (`code`, `carats`, `pieces`), optional `override_reason`
+
+## Step 24 – API test run
+
+| # | Action | Expected | Result |
+|---|---|---|---|
+| A | Issue NV0000026 and NV0000034 together | One jangad, 201 | JG-000001, 2 packets, 5.500 ct |
+| B | Issue a batch where one packet is already out | 409, nothing moves | 409 "already with a karigar" |
+| C | Return both packets, no problems | One jangad | JG-000002, 5.300 ct |
+| E | Return with a piece-count mismatch | 409, problem listed | 409 "NV0000034: piece count 3 does not match 4 issued" |
+| F | Same return with an override reason | 201 | 201, JG-000004 |
+| G | Slip view of JG-000003 | Packets listed with weights | Listed correctly |
+
+## Step 25 – Frontend: jangad page
+
+- **File:** `client/src/pages/JangadPage.jsx`
+- **What it does:**
+  - Scan several packets into one list, then issue or return them in one step.
+  - In return mode, the carats and pieces can be edited per packet.
+  - An override box appears when the server refuses the batch, and the override applies to the whole jangad.
+  - After saving, the numbered slip appears for printing. Recent jangads can be reopened.
+- **Printing:** `styles.css` has a print rule that hides the menu and forms and prints only the slip on A4, with signature lines at the bottom.
+- **Commands:** `npx vite build` succeeded. `/jangads` loads in the browser with no console errors.
+
 ## What is not built yet (next phases)
 
 - Login and roles (Owner, Manager, Worker). Right now anyone with the URL can use the app.
 - Overdue alerts using `expected_days` (the field is stored, but nothing reads it yet).
-- Jangad slips (Phase 3), karigar wages (Phase 4), dashboards and audit reports (Phase 5).
+- Karigar wages (Phase 4), dashboards and audit reports (Phase 5).
 - Packet splitting and merging (lineage tree).
 - Voiding and reprinting a label.
 

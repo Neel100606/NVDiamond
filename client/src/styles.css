@@ -38,10 +38,18 @@ button.secondary { background: #e6eaf2; color: #1d2330; }
 .label { border: 1px dashed #bbb; padding: 2mm; break-inside: avoid; }
 .label img { width: 100%; height: auto; display: block; }
 
+/* Jangad slip: shown on screen below the forms, printed alone on A4 */
+.slip { background: #fff; margin-top: 24px; padding: 24px; border: 1px solid #c9ced9; border-radius: 8px; }
+.slip-head { display: flex; justify-content: space-between; gap: 24px; margin-bottom: 16px; }
+.slip-head button { margin-left: 8px; }
+.slip table { font-size: 13px; }
+.signatures { display: flex; justify-content: space-between; margin-top: 48px; font-size: 14px; }
+
 @media print {
   body { background: #fff; }
   .topbar, .no-print { display: none !important; }
   main { padding: 0; }
   .label { border: none; }
-  @page { size: A4; margin: 8mm; }
+  .slip { border: none; margin: 0; padding: 0; box-shadow: none; }
+  @page { size: A4; margin: 10mm; }
 }
